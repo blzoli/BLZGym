@@ -1,98 +1,207 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Dialog, Portal, SegmentedButtons, Text, TouchableRipple } from 'react-native-paper';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import MakeWorkout from '@/components/make-workout';
+import SessionForm from '@/components/session-form';
+import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
+import { Button, Label, Panel, Screen } from '@/components/workout-ui';
+import { listGap, workoutAccent } from '@/constants/theme';
+import { getSessions, getWorkoutExercises, getWorkouts, setWorkoutActive, setWorkoutColor, type SplitWorkout, type Workout } from '@/database';
+import { useCachedList } from '@/hooks/use-cached-list';
+import { getPreviousExercises } from '@/session-progress';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+// This tab owns navigation between the workout list, creation, and in-session form.
+type WorkoutView =
+  | { type: 'list' | 'create' }
+  | { type: 'session'; workout: Workout; names: string[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
+
+const workoutPreviews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
+
+export default function SelectWorkout() {
+  const db = useSQLiteContext();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const { items: workouts, complete, loading, error: loadError, refresh: refreshWorkouts } = useCachedList(getWorkouts, workoutPreviews);
+  const [section, setSection] = useState('active');
+  const [editing, setEditing] = useState(false);
+  const [colorWorkout, setColorWorkout] = useState<SplitWorkout | null>(null);
+  const [view, setView] = useState<WorkoutView>({ type: 'list' });
+  const [error, setError] = useState('');
+  const visibleWorkouts = workouts.filter((workout) => Boolean(workout.active) === (section === 'active'));
+
+  async function finishCreating() {
+    setError('');
+    await refreshWorkouts();
+    // New templates start unchecked, so show where the saved workout landed.
+    setSection('archive');
+    setView({ type: 'list' });
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+
+  async function start(workout: Workout) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const [names, history] = await Promise.all([getWorkoutExercises(db, workout.id), getSessions(db)]);
+      const previous = getPreviousExercises(history, names, workout.id);
+      setView({ type: 'session', workout, names, previous, startedAt: new Date().toISOString() });
+    } catch {
+      setError('Could not open the workout. Try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
+  async function toggleActive(workout: SplitWorkout) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await setWorkoutActive(db, workout.id, !workout.active);
+      await refreshWorkouts();
+    } catch {
+      setError('Could not update your active split.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function updateColor(color: string) {
+    if (!colorWorkout || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await setWorkoutColor(db, colorWorkout.id, color);
+      await refreshWorkouts();
+      setColorWorkout(null);
+    } catch {
+      setError('Could not update the workout color.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (view.type === 'session') {
+    return <SessionForm {...view} onClose={() => setView({ type: 'list' })} />;
+  }
+
+  if (view.type === 'create') {
+    return <MakeWorkout onClose={() => setView({ type: 'list' })} onSaved={finishCreating} />;
+  }
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <Screen
+      title="Workouts"
+      headerAction={
+        <TouchableRipple
+          accessibilityRole="button"
+          accessibilityLabel={editing ? 'Done editing workouts' : 'Edit workouts'}
+          accessibilityState={{ expanded: editing }}
+          onPress={() => setEditing((current) => !current)}
+          style={styles.checkbox}>
+          <Text style={styles.editIcon}>{editing ? '✓' : '✎'}</Text>
+        </TouchableRipple>
+      }>
+      <SegmentedButtons
+        value={section}
+        onValueChange={setSection}
+        buttons={[
+          { value: 'active', label: 'Active' },
+          { value: 'archive', label: 'Archive' },
+        ]}
+      />
+      {loading && <Label>Loading workouts…</Label>}
+      {loadError && <Label>Could not refresh saved workouts.</Label>}
+      {error !== '' && <Label>{error}</Label>}
+      {!loading && !loadError && workouts.length === 0 && !editing && <Label>Tap the pencil to make your first workout.</Label>}
+      {complete && workouts.length > 0 && visibleWorkouts.length === 0 && (
+        <Label>{section === 'active' ? 'No active workouts. Use the pencil in Archive to add one to your split.' : 'No archived workouts.'}</Label>
+      )}
+      {editing && <Button title="Make workout" disabled={busy} onPress={() => setView({ type: 'create' })} />}
+      {editing && visibleWorkouts.length > 0 && <Label>Check a workout to include it in your active split.</Label>}
+      <View style={styles.workoutGrid}>
+        {visibleWorkouts.map((workout) => (
+          <View key={workout.id} style={styles.workoutCell}>
+            <Panel flush style={styles.workoutTile} borderColor={workout.active ? workoutAccent : 'transparent'}>
+              <TouchableRipple
+                accessibilityRole="button"
+                accessibilityLabel={`Start ${workout.name}`}
+                disabled={busy}
+                onPress={() => start(workout)}
+                style={[styles.workoutAction, editing && styles.editingAction]}>
+                <Text variant="titleMedium" style={styles.workoutName} numberOfLines={3}>{workout.name}</Text>
+              </TouchableRipple>
+              {editing && (
+                <TouchableRipple
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: !!workout.active, disabled: busy }}
+                  accessibilityLabel={`Active split, ${workout.name}`}
+                  disabled={busy}
+                  onPress={() => toggleActive(workout)}
+                  style={[styles.checkbox, styles.tileCheckbox]}>
+                  <View style={[styles.checkmark, workout.active ? styles.checked : undefined]}>
+                    {!!workout.active && <Text style={styles.tick}>✓</Text>}
+                  </View>
+                </TouchableRipple>
+              )}
+              {editing ? (
+                <TouchableRipple
+                  accessibilityRole="button"
+                  accessibilityLabel={`Change color, ${workout.name}`}
+                  disabled={busy}
+                  onPress={() => { setError(''); setColorWorkout(workout); }}
+                  style={[styles.checkbox, styles.tileColor]}>
+                  <View style={[styles.colorDot, { backgroundColor: workout.color ?? defaultWorkoutColor }]} />
+                </TouchableRipple>
+              ) : (
+                <View pointerEvents="none" style={[styles.checkbox, styles.tileColor]}>
+                  <View style={[styles.colorDot, { backgroundColor: workout.color ?? defaultWorkoutColor }]} />
+                </View>
+              )}
+            </Panel>
+          </View>
+        ))}
+      </View>
+      {colorWorkout && (
+        <Portal>
+          <Dialog visible onDismiss={() => setColorWorkout(null)} dismissable={!busy} dismissableBackButton={!busy}>
+            <Dialog.Title>Workout color</Dialog.Title>
+            <Dialog.Content>
+              <WorkoutColorPicker value={colorWorkout.color ?? defaultWorkoutColor} disabled={busy} onChange={updateColor} />
+              {error !== '' && <Label>{error}</Label>}
+            </Dialog.Content>
+            <Dialog.Actions>
+              <Button mode="text" title="Cancel" disabled={busy} onPress={() => setColorWorkout(null)} />
+            </Dialog.Actions>
+          </Dialog>
+        </Portal>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  // Split the gutter between cells and cancel the outer halves at the grid edges.
+  workoutGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: listGap, marginHorizontal: -listGap / 2 },
+  workoutCell: { width: '50%', paddingHorizontal: listGap / 2 },
+  workoutTile: { width: '100%', aspectRatio: 1 },
+  workoutAction: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
+  editingAction: { paddingTop: 28 },
+  workoutName: { textAlign: 'center' },
+  tileCheckbox: { position: 'absolute', top: 4, left: 4 },
+  tileColor: { position: 'absolute', top: 4, right: 4 },
+  colorDot: { width: 13, height: 13, borderRadius: 7 },
+  checkbox: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
+  checkmark: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: workoutAccent, alignItems: 'center', justifyContent: 'center' },
+  checked: { backgroundColor: workoutAccent },
+  tick: { color: '#123421', fontWeight: '700' },
+  editIcon: { color: workoutAccent, fontSize: 26 },
 });

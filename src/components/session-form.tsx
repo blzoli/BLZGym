@@ -1,0 +1,240 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
+import { useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button as PaperButton, Text, TextInput, TouchableRipple } from 'react-native-paper';
+
+import { Button, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
+import { saveSession, type SessionExercise, type Workout } from '@/database';
+import { appColors as colors, listGap } from '@/constants/theme';
+import type { getPreviousExercises } from '@/session-progress';
+
+type DraftSet = { id: number; reps: string; weight: string | null };
+type DraftExercise = {
+  name: string;
+  comment: string;
+  sets: DraftSet[];
+  latest?: SessionExercise;
+  sameWorkout?: SessionExercise;
+};
+
+type SessionFormProps = {
+  workout: Workout;
+  names: string[];
+  startedAt: string;
+  previous: ReturnType<typeof getPreviousExercises>;
+  onClose: () => void;
+};
+
+// Keep unfinished input local to the form. Only a saved session reaches SQLite.
+export default function SessionForm({ workout, names, startedAt, previous, onClose }: SessionFormProps) {
+  const db = useSQLiteContext();
+  const nextSetId = useRef(names.length);
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [exercises, setExercises] = useState<DraftExercise[]>(() => names.map((name, id) => ({
+    name,
+    comment: '',
+    sets: [{ id, reps: '', weight: null }],
+    latest: previous.latest.get(name),
+    sameWorkout: previous.sameWorkout.get(name),
+  })));
+
+  function updateExercise(index: number, update: (exercise: DraftExercise) => DraftExercise) {
+    setExercises((current) => current.map((exercise, position) => position === index ? update(exercise) : exercise));
+  }
+
+  function updateSet(index: number, id: number, values: Partial<Pick<DraftSet, 'weight' | 'reps'>>) {
+    updateExercise(index, (exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set) => set.id === id ? { ...set, ...values } : set),
+    }));
+  }
+
+  function copyWeights(index: number, previous: SessionExercise) {
+    // Match by set position and leave the current reps and comments intact.
+    updateExercise(index, (exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set, position) => {
+        const weight = previous.sets[position]?.weight;
+        return weight == null ? set : { ...set, weight: String(weight) };
+      }),
+    }));
+  }
+
+  async function submit() {
+    if (pending.current) return;
+    const sessionExercises = exercises.map(({ name, comment, sets }) => ({
+      name,
+      comment,
+      sets: resolveSetWeights(sets).map(({ reps, weight }) => ({
+        reps: /^\d+$/.test(reps.trim()) ? Number(reps) : NaN,
+        weight: parseWeight(weight),
+      })),
+    }));
+    if (sessionExercises.some(({ sets }) => sets.some(({ reps }) => !Number.isSafeInteger(reps)))) {
+      setError('Enter a whole number of reps for each set, or remove the empty set.');
+      return;
+    }
+    if (sessionExercises.some(({ sets }) => sets.some(({ weight }) => weight !== null && !Number.isFinite(weight)))) {
+      setError('Enter a non-negative weight, or leave it blank.');
+      return;
+    }
+    if (sessionExercises.every(({ sets }) => sets.length === 0)) {
+      setError('Add at least one set before saving.');
+      return;
+    }
+
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await saveSession(db, workout, startedAt, sessionExercises);
+      onClose();
+    } catch {
+      setError('Could not save the session. Try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen title={workout.name}>
+      {exercises.map((exercise, index) => (
+        <Panel key={index}>
+          <ExerciseLabel name={exercise.name} heading />
+          <PreviousResult
+            title="Last session (this workout)"
+            previous={exercise.sameWorkout}
+            disabled={busy}
+            setCount={exercise.sets.length}
+            onCopy={(previous) => copyWeights(index, previous)}
+          />
+          {exercise.latest && exercise.latest !== exercise.sameWorkout && (
+            <PreviousResult
+              title="Last session (any workout)"
+              previous={exercise.latest}
+              disabled={busy}
+              setCount={exercise.sets.length}
+              onCopy={(previous) => copyWeights(index, previous)}
+            />
+          )}
+          {resolveSetWeights(exercise.sets).map((set, position) => (
+            <Panel key={set.id} inset>
+              <Label>Set {position + 1}</Label>
+              <View style={styles.setFields}>
+                <Field
+                  accessibilityLabel={`${exercise.name}, set ${position + 1} weight`}
+                  placeholder="Weight"
+                  keyboardType="decimal-pad"
+                  value={set.weight}
+                  right={<TextInput.Affix text="kg" />}
+                  style={styles.setField}
+                  editable={!busy}
+                  onChangeText={(weight) => updateSet(index, set.id, { weight })}
+                />
+                <Field
+                  accessibilityLabel={`${exercise.name}, set ${position + 1} reps`}
+                  placeholder="Reps"
+                  keyboardType="number-pad"
+                  value={set.reps}
+                  style={styles.setField}
+                  editable={!busy}
+                  onChangeText={(reps) => updateSet(index, set.id, { reps })}
+                />
+                <TouchableRipple
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${exercise.name} set ${position + 1}`}
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  onPress={() => updateExercise(index, (item) => ({
+                    ...item, sets: item.sets.filter((entry) => entry.id !== set.id),
+                  }))}
+                  style={styles.removeSet}>
+                  <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor="#FF8D89" size={23} />
+                </TouchableRipple>
+              </View>
+            </Panel>
+          ))}
+          <Field
+            accessibilityLabel={`${exercise.name} comment`}
+            placeholder="Comment (optional)"
+            value={exercise.comment}
+            contentStyle={exercise.comment === '' ? styles.commentPlaceholder : undefined}
+            editable={!busy}
+            multiline
+            onChangeText={(comment) => updateExercise(index, (item) => ({ ...item, comment }))}
+          />
+          <Button title="Add set" disabled={busy} onPress={() => {
+            const id = nextSetId.current++;
+            updateExercise(index, (item) => ({ ...item, sets: [...item.sets, { id, reps: '', weight: null }] }));
+          }} />
+        </Panel>
+      ))}
+      {error !== '' && <Label>{error}</Label>}
+      <Button mode="contained" title={busy ? 'Saving…' : 'Save session'} disabled={busy} onPress={submit} />
+      <Button mode="text" title="Discard session" disabled={busy} onPress={onClose} />
+    </Screen>
+  );
+}
+
+function resolveSetWeights(sets: DraftSet[]) {
+  // A null draft weight inherits the previous set. An empty string is an explicit blank.
+  let previousWeight = '';
+  return sets.map((set) => {
+    previousWeight = set.weight ?? previousWeight;
+    return { ...set, weight: previousWeight };
+  });
+}
+
+function parseWeight(input: string) {
+  // Decimal keyboards can enter either a point or a comma, depending on locale.
+  const value = input.trim().replace(',', '.');
+  if (!value) return null;
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+}
+
+function PreviousResult({ title, previous, disabled, setCount, onCopy }: {
+  title: string;
+  previous?: SessionExercise;
+  disabled: boolean;
+  setCount: number;
+  onCopy: (previous: SessionExercise) => void;
+}) {
+  const sets = previous?.sets ?? [];
+  const canCopy = sets.some(({ weight }, index) => index < setCount && weight !== null);
+  return (
+    <View style={[styles.copyRow, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+      <View style={styles.copySummary}>
+        <Text variant="labelMedium">{title}</Text>
+        <Text variant="bodySmall" style={{ color: colors.textSecondary }}>
+          {sets.length ? `Last reps · ${sets.map(({ reps }) => reps).join(', ')}` : 'No previous reps'}
+        </Text>
+        {!!previous?.comment && (
+          <Text variant="bodySmall" style={{ color: colors.textSecondary }}>{previous.comment}</Text>
+        )}
+      </View>
+      {previous && canCopy && (
+        <PaperButton
+          compact
+          mode="text"
+          accessibilityLabel={`Copy weight from ${title.toLowerCase()}`}
+          disabled={disabled}
+          onPress={() => onCopy(previous)}>
+          Copy weight
+        </PaperButton>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  setFields: { flexDirection: 'row', alignItems: 'center', gap: listGap },
+  setField: { flex: 1 },
+  commentPlaceholder: { textAlign: 'center', textAlignVertical: 'center' },
+  removeSet: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  copyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
+  copySummary: { flex: 1, gap: 2 },
+});

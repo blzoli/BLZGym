@@ -1,0 +1,73 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useRef, useState } from 'react';
+import { Modal, Text } from 'react-native';
+
+import ExerciseBrowser from '@/components/exercise-browser';
+import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
+import { Button, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
+import { saveWorkout } from '@/database';
+
+export default function MakeWorkout({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  const db = useSQLiteContext();
+  const nextId = useRef(1);
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(defaultWorkoutColor);
+  const [exercises, setExercises] = useState<{ id: number; name: string }[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [error, setError] = useState('');
+
+  const addExercise = useCallback((exerciseName: string) => {
+    const id = nextId.current++;
+    setExercises((current) => [...current, { id, name: exerciseName }]);
+    setPickerOpen(false);
+    setError('');
+  }, []);
+
+  async function submit() {
+    if (saving.current) return;
+    const workoutName = name.trim();
+    if (!workoutName || exercises.length === 0) {
+      setError('Enter a workout name and add at least one exercise.');
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await saveWorkout(db, workoutName, exercises.map((exercise) => exercise.name), color);
+      await onSaved();
+    } catch {
+      setError('Could not save the workout. Try again.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen title="Make workout" headerAction={<Button mode="text" title="Cancel" disabled={busy} onPress={onClose} />}>
+      <Label>Workout name</Label>
+      <Field accessibilityLabel="Workout name" placeholder="e.g. Upper body" value={name} onChangeText={setName} editable={!busy} />
+      <Label>Workout color</Label>
+      <WorkoutColorPicker value={color} onChange={setColor} disabled={busy} />
+      {exercises.map((exercise, index) => (
+        <Panel key={exercise.id}>
+          <ExerciseLabel name={exercise.name} />
+          {!busy && (
+            <RemoveButton label={`Remove ${exercise.name}, exercise ${index + 1}`} onPress={() => setExercises((current) => current.filter((item) => item.id !== exercise.id))} />
+          )}
+        </Panel>
+      ))}
+      <Button title="Add exercise" disabled={busy} onPress={() => setPickerOpen(true)} />
+      {pickerOpen && (
+        <Modal animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+          <ExerciseBrowser onSelect={addExercise} onClose={() => setPickerOpen(false)} />
+        </Modal>
+      )}
+      {error !== '' && <Text accessibilityRole="alert" style={{ color: '#d34b4b' }}>{error}</Text>}
+      <Button mode="contained" title={busy ? 'Saving…' : 'Save workout'} disabled={busy} onPress={submit} />
+    </Screen>
+  );
+}

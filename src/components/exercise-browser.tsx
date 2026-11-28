@@ -1,0 +1,265 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import { TouchableRipple } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import CustomExerciseForm from '@/components/custom-exercise-form';
+import { Button, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
+import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { getSavedExercises, type SavedExercise } from '@/database';
+import { getExerciseCatalog, getMuscleGroups, isBundledExercise, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
+import { useCachedList } from '@/hooks/use-cached-list';
+
+type Props = { onSelect?: (name: string) => void; onClose?: () => void };
+type Creation = { initialExercise: SavedExercise; variation?: boolean };
+
+const searchModes: Record<ExerciseSearchMode, string> = {
+  name: 'Name',
+  muscle: 'Target muscle',
+  both: 'Both',
+};
+const searchModeOptions = Object.keys(searchModes) as ExerciseSearchMode[];
+const customExercisePreviews = new WeakMap<SQLiteDatabase, SavedExercise[]>();
+
+async function loadCustomExercises(db: SQLiteDatabase) {
+  return (await getSavedExercises(db)).filter(({ name }) => !isBundledExercise(name));
+}
+
+export default function ExerciseBrowser({ onSelect, onClose }: Props) {
+  const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<ExerciseSearchMode>('both');
+  const [customOnly, setCustomOnly] = useState(false);
+  const [showSearchModes, setShowSearchModes] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const { items: savedExercises, error: loadError, refresh: refreshExercises } = useCachedList(loadCustomExercises, customExercisePreviews);
+  const [creation, setCreation] = useState<Creation | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const exercises = useMemo(() => getExerciseCatalog(savedExercises), [savedExercises]);
+  // Keep typing responsive while the virtualized catalog updates its results.
+  const deferredQuery = useDeferredValue(query);
+  const results = useMemo(
+    () => searchExercises(
+      customOnly ? exercises.filter(({ name }) => !isBundledExercise(name)) : exercises,
+      deferredQuery,
+      searchMode,
+    ),
+    [customOnly, exercises, deferredQuery, searchMode],
+  );
+  const activateExercise = useCallback((item: ExerciseEntry) => {
+    if (onSelect) {
+      onSelect(item.name);
+    } else {
+      setExpandedId((current) => current === item.id ? null : item.id);
+    }
+  }, [onSelect]);
+  const copyExercise = useCallback((item: ExerciseEntry) => {
+    setCreation({
+      initialExercise: { ...item, name: `${item.name} (variation)`, muscleGroups: getMuscleGroups(item) },
+      variation: true,
+    });
+  }, []);
+  const choosing = onSelect !== undefined;
+  const renderItem = useCallback<ListRenderItem<ExerciseEntry>>(({ item }) => (
+    <ExerciseRow
+      item={item}
+      expanded={item.id === expandedId}
+      choosing={choosing}
+      onPress={activateExercise}
+      onCopy={copyExercise}
+    />
+  ), [activateExercise, choosing, copyExercise, expandedId]);
+
+  async function finishCreating(name: string) {
+    await refreshExercises();
+    setCreation(null);
+    setQuery(name);
+    if (searchMode === 'muscle') setSearchMode('both');
+    if (onSelect) {
+      onSelect(name);
+    } else {
+      setExpandedId(`custom:${name}`);
+    }
+  }
+
+  if (creation) {
+    return <CustomExerciseForm {...creation} choosing={choosing} onCancel={() => setCreation(null)} onSaved={finishCreating} />;
+  }
+
+  return (
+    <SafeAreaView
+      edges={onClose ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={styles.container}>
+        <View style={[styles.header, !onClose && styles.catalogHeader]}>
+          {onClose ? (
+            <View style={styles.titleRow}>
+              <Label heading>Add exercise</Label>
+              <Button mode="text" title="Close" onPress={onClose} />
+            </View>
+          ) : (
+            <ScreenHeading title="Exercises" action={
+              <TouchableRipple
+                accessibilityRole="button"
+                accessibilityLabel="Create custom exercise"
+                onPress={() => setCreation({ initialExercise: { name: query } })}
+                style={styles.addButton}>
+                <Text style={[styles.addIcon, { color: workoutAccent }]}>+</Text>
+              </TouchableRipple>
+            } />
+          )}
+          <View style={[styles.searchBar, {
+            backgroundColor: colors.backgroundElement,
+            borderColor: searchFocused || showSearchModes ? workoutAccent : colors.backgroundSelected,
+          }]}>
+            <View style={styles.searchRow}>
+              <Field
+                accessibilityLabel="Search exercises"
+                placeholder="Search exercises"
+                value={query}
+                onChangeText={setQuery}
+                onFocus={() => { setSearchFocused(true); setShowSearchModes(false); }}
+                onBlur={() => setSearchFocused(false)}
+                autoCorrect={false}
+                returnKeyType="search"
+                joined
+                style={styles.searchField}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Search mode, ${searchModes[searchMode]}`}
+                accessibilityState={{ expanded: showSearchModes }}
+                onPress={() => setShowSearchModes((open) => !open)}
+                style={[styles.searchToggle, {
+                  borderLeftColor: colors.backgroundSelected,
+                  backgroundColor: showSearchModes ? colors.backgroundSelected : colors.backgroundElement,
+                }]}>
+                <Label>{searchModes[searchMode]} ▾</Label>
+              </Pressable>
+            </View>
+            {showSearchModes && (
+              <View accessibilityRole="menu" style={[styles.searchMenu, { borderTopColor: colors.backgroundSelected }]}>
+                {searchModeOptions.map((mode) => (
+                  <Pressable
+                    key={mode}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ selected: mode === searchMode }}
+                    onPress={() => { setSearchMode(mode); setShowSearchModes(false); }}
+                    style={[
+                      styles.searchOption,
+                      { backgroundColor: mode === searchMode ? colors.backgroundSelected : colors.background },
+                    ]}>
+                    <Label>{searchModes[mode]}</Label>
+                  </Pressable>
+                ))}
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: customOnly }}
+                  accessibilityLabel="Custom exercises only"
+                  onPress={() => { setCustomOnly((checked) => !checked); setShowSearchModes(false); }}
+                  style={[styles.searchOption, styles.customFilter]}>
+                  <Label>Custom exercises only</Label>
+                  <View style={[styles.filterCheck, customOnly && styles.filterChecked]}>
+                    {customOnly && <Text style={styles.filterTick}>✓</Text>}
+                  </View>
+                </Pressable>
+              </View>
+            )}
+          </View>
+          {onClose && <Button title="Create custom exercise" onPress={() => setCreation({ initialExercise: { name: query } })} />}
+          {loadError && <Label>Could not load saved exercises.</Label>}
+        </View>
+        <FlatList
+          data={results}
+          keyExtractor={exerciseKey}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={ExerciseSeparator}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={customOnly ? EmptyCustomResults : EmptyResults}
+          renderItem={renderItem}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function exerciseKey(item: ExerciseEntry) {
+  return item.id;
+}
+
+function EmptyResults() {
+  return <Label>No exercises match your search.</Label>;
+}
+
+function EmptyCustomResults() {
+  return <Label>No custom exercises match your search.</Label>;
+}
+
+function ExerciseSeparator() {
+  return <View style={styles.separator} />;
+}
+
+type ExerciseRowProps = {
+  item: ExerciseEntry;
+  expanded: boolean;
+  choosing: boolean;
+  onPress: (item: ExerciseEntry) => void;
+  onCopy: (item: ExerciseEntry) => void;
+};
+
+const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPress, onCopy }: ExerciseRowProps) {
+  const groups = expanded ? getMuscleGroups(item) : [];
+  return (
+    <Panel flush>
+      <TouchableRipple
+        accessibilityRole="button"
+        accessibilityLabel={choosing ? `Add ${item.name}, ${item.target ?? 'custom exercise'}` : undefined}
+        accessibilityState={choosing ? undefined : { expanded }}
+        onPress={() => onPress(item)}
+        style={styles.row}>
+        <View style={styles.rowContent}>
+          <ExerciseLabel name={item.name} />
+          <Text style={{ color: colors.textSecondary }}>
+            {[item.target, item.equipment].filter(Boolean).join(' · ') || 'Custom exercise'}
+          </Text>
+        </View>
+      </TouchableRipple>
+      {!choosing && expanded && (
+        <View style={styles.details}>
+          <Button title="Copy as variation" onPress={() => onCopy(item)} />
+          {groups.length > 0 && <Label>Muscle groups · {groups.join(', ')}</Label>}
+          {item.bodyPart && <Label>Body area · {item.bodyPart}</Label>}
+          {!!item.secondaryMuscles?.length && <Label>Also works · {item.secondaryMuscles.join(', ')}</Label>}
+          {item.steps?.map((step, index) => (
+            <Panel key={index} inset><Label>{index + 1}. {step}</Label></Panel>
+          ))}
+        </View>
+      )}
+    </Panel>
+  );
+});
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  container: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 640, paddingHorizontal: 20 },
+  header: { gap: listGap, paddingTop: 12, paddingBottom: listGap },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  catalogHeader: { paddingTop: 20 },
+  addButton: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
+  addIcon: { fontSize: 28 },
+  searchBar: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  searchRow: { flexDirection: 'row', alignItems: 'stretch' },
+  searchField: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
+  searchToggle: { justifyContent: 'center', paddingHorizontal: 14, borderLeftWidth: 1 },
+  searchMenu: { borderTopWidth: 1, gap: listGap, padding: listGap / 2 },
+  searchOption: { minHeight: 48, borderRadius: 12, justifyContent: 'center', paddingHorizontal: 14 },
+  customFilter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.background },
+  filterCheck: { width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: workoutAccent, alignItems: 'center', justifyContent: 'center' },
+  filterChecked: { backgroundColor: workoutAccent },
+  filterTick: { color: '#123421', fontWeight: '700' },
+  listContent: { paddingBottom: 16 },
+  separator: { height: listGap },
+  row: { minHeight: 84, justifyContent: 'center', borderRadius: 24 },
+  rowContent: { gap: 6, paddingVertical: 16, paddingHorizontal: 20 },
+  details: { gap: listGap, paddingBottom: 20, paddingHorizontal: 20 },
+});
