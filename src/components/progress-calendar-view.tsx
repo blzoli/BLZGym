@@ -199,7 +199,10 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
       )}
       {snapshot && <BodyweightChart weights={snapshot.weights} />}
       {openGroup && (openGroup.period === 'day' || openSessions.length > 0) && (
-        <Modal animationType="slide" onRequestClose={() => setOpenGroup(null)}>
+        <Modal animationType="slide" onRequestClose={() => {
+          if (openSessions.length > 1 && selectedSession) setSessionId(null);
+          else setOpenGroup(null);
+        }}>
           <Screen
             title={selectedSession?.name ?? (openSessions.length ? 'Select workout' : 'Day details')}
             headerAction={<Button mode="text" title="Close" onPress={() => setOpenGroup(null)} />}>

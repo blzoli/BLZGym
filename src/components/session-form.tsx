@@ -7,6 +7,7 @@ import { Button as PaperButton, Text, TextInput, TouchableRipple } from 'react-n
 import { Button, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type SessionExercise, type Workout } from '@/database';
 import { appColors as colors, listGap } from '@/constants/theme';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import type { getPreviousExercises } from '@/session-progress';
 
 type DraftSet = { id: number; reps: string; weight: string | null };
@@ -31,6 +32,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   const db = useSQLiteContext();
   const nextSetId = useRef(discarded?.exercises.reduce((max, { sets }) => Math.max(max, sets.length), 0) ?? 1);
   const pending = useRef(false);
+  const confirmingDiscard = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [satisfaction, setSatisfaction] = useState<number | null>(discarded?.satisfaction ?? null);
@@ -96,6 +98,18 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
       () => saveSession(db, workout, startedAt, sessionExercises, satisfaction, discarded?.id),
       'Could not save the session. Try again.',
     );
+  }
+
+  useAndroidBack(true, requestDiscard);
+
+  function requestDiscard() {
+    if (pending.current || confirmingDiscard.current) return;
+    confirmingDiscard.current = true;
+    const dismiss = () => { confirmingDiscard.current = false; };
+    Alert.alert('Discard session?', 'Are you sure? You can resume this draft from Settings for 30 days.', [
+      { text: 'Keep editing', style: 'cancel', onPress: dismiss },
+      { text: 'Discard', style: 'destructive', onPress: () => { dismiss(); void discard(); } },
+    ], { cancelable: true, onDismiss: dismiss });
   }
 
   function discard() {
@@ -220,12 +234,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
       </Panel>
       {error !== '' && <Label>{error}</Label>}
       <Button mode="contained" title={busy ? 'Saving…' : 'Save session'} disabled={busy} onPress={submit} />
-      <Button mode="text" title="Discard session" disabled={busy} onPress={() => {
-        Alert.alert('Discard session?', 'Are you sure? You can resume this draft from Settings for 30 days.', [
-          { text: 'Keep editing', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: () => { void discard(); } },
-        ]);
-      }} />
+      <Button mode="text" title="Discard session" disabled={busy} onPress={requestDiscard} />
     </Screen>
   );
 }

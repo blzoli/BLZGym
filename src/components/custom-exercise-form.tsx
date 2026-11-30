@@ -1,5 +1,5 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { useRef, useState } from 'react';
+import { useState, type RefObject } from 'react';
 
 import { Button, Field, Label, Screen } from '@/components/workout-ui';
 import { saveCustomExercise, type SavedExercise } from '@/database';
@@ -20,11 +20,11 @@ type Props = {
   choosing: boolean;
   onCancel: () => void;
   onSaved: (name: string) => Promise<void>;
+  saving: RefObject<boolean>;
 };
 
-export default function CustomExerciseForm({ initialExercise, variation, choosing, onCancel, onSaved }: Props) {
+export default function CustomExerciseForm({ initialExercise, variation, choosing, onCancel, onSaved, saving }: Props) {
   const db = useSQLiteContext();
-  const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(() => ({

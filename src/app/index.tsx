@@ -1,4 +1,5 @@
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Dialog, Portal, SegmentedButtons, Text, TouchableRipple } from 'react-native-paper';
@@ -10,6 +11,7 @@ import { Button, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
 import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import { getPreviousExercises } from '@/session-progress';
 
 // This tab owns navigation between the workout list, creation, and in-session form.
@@ -33,6 +35,15 @@ export default function SelectWorkout() {
   const [view, setView] = useState<WorkoutView>({ type: 'list' });
   const [error, setError] = useState('');
   const visibleWorkouts = workouts.filter((workout) => Boolean(workout.active) === (section === 'active'));
+
+  // Workouts is the root tab. Consume Back even when there is no menu left to close.
+  useAndroidBack(view.type === 'list', () => {
+    if (pending.current) return;
+    if (colorWorkout) setColorWorkout(null);
+    else if (renameDraft) setRenameDraft(null);
+    else if (editing) setEditing(false);
+    else if (section === 'archive') setSection('active');
+  });
 
   async function finishCreating() {
     setError('');
@@ -144,7 +155,17 @@ export default function SelectWorkout() {
           accessibilityState={{ expanded: editing }}
           onPress={() => setEditing((current) => !current)}
           style={styles.checkbox}>
-          <Text style={styles.editIcon}>{editing ? '✓' : '✎'}</Text>
+          <SymbolView
+            name={{
+              ios: editing ? 'checkmark' : 'slider.horizontal.3',
+              android: editing ? 'check' : 'tune',
+              web: editing ? 'check' : 'tune',
+            }}
+            tintColor={workoutAccent}
+            size={22}
+            accessible={false}
+            importantForAccessibility="no"
+          />
         </TouchableRipple>
       }>
       <SegmentedButtons
@@ -280,5 +301,4 @@ const styles = StyleSheet.create({
   checkmark: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: workoutAccent, alignItems: 'center', justifyContent: 'center' },
   checked: { backgroundColor: workoutAccent },
   tick: { color: '#123421', fontWeight: '700' },
-  editIcon: { color: workoutAccent, fontSize: 26 },
 });

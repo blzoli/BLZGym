@@ -2,17 +2,20 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
+import ExerciseStatistics from '@/components/exercise-statistics';
 import ProgressBody from '@/components/progress-body';
 import ProgressCalendar from '@/components/progress-calendar-view';
 import SessionHistory from '@/components/session-history';
 import { DropdownChevron, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import type { CalendarView } from '@/progress-calendar';
 
 const sections = [
   { key: 'body', label: 'Body' },
   { key: 'calendar', label: 'Calendar' },
   { key: 'history', label: 'Session history' },
+  { key: 'statistics', label: 'Statistics' },
 ] as const;
 
 type Section = typeof sections[number]['key'];
@@ -24,6 +27,9 @@ export default function Progress() {
   const [date, setDate] = useState(() => new Date());
   const [view, setView] = useState<CalendarView>('day');
   const selectedLabel = sections.find(({ key }) => key === section)?.label;
+  useAndroidBack(menuOpen || section !== 'body', () => {
+    setSelection({ section: menuOpen ? section : 'body', menuOpen: false });
+  });
 
   return (
     <Screen title={
@@ -64,6 +70,7 @@ export default function Progress() {
         {section === 'body' && <ProgressBody date={date} onDateChange={setDate} />}
         {section === 'calendar' && <ProgressCalendar date={date} onDateChange={setDate} view={view} onViewChange={setView} />}
         {section === 'history' && <SessionHistory />}
+        {section === 'statistics' && <ExerciseStatistics menuOpen={menuOpen} />}
         {menuOpen && (
           <Pressable
             accessibilityRole="button"

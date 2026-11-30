@@ -8,6 +8,7 @@ import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors } from '@/constants/theme';
 import { getDiscardedSessions, getSessions, type DiscardedSession } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import { getPreviousExercises } from '@/session-progress';
 
 const discardedPreviews = new WeakMap<SQLiteDatabase, DiscardedSession[]>();
@@ -22,6 +23,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
     draft: DiscardedSession;
     previous: ReturnType<typeof getPreviousExercises>;
   } | null>(null);
+  useAndroidBack(!resumed, () => { if (!pending.current) onBack(); });
 
   async function resume(draft: DiscardedSession) {
     if (pending.current) return;

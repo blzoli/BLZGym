@@ -1,15 +1,16 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
-import { Modal, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import ExerciseBrowser from '@/components/exercise-browser';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import { Button, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
 import { saveWorkout, type SplitWorkout } from '@/database';
+import { useAndroidBack } from '@/hooks/use-android-back';
 
 type Props = {
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: () => void | Promise<void>;
   source?: SplitWorkout;
   initialExercises?: string[];
 };
@@ -24,6 +25,7 @@ export default function MakeWorkout({ onClose, onSaved, source, initialExercises
   const [exercises, setExercises] = useState(() => initialExercises.map((name, id) => ({ name, id })));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState('');
+  useAndroidBack(!pickerOpen, () => { if (!saving.current) onClose(); });
 
   const addExercise = useCallback((exerciseName: string) => {
     const id = nextId.current++;
@@ -70,9 +72,7 @@ export default function MakeWorkout({ onClose, onSaved, source, initialExercises
       ))}
       <Button title="Add exercise" disabled={busy} onPress={() => setPickerOpen(true)} />
       {pickerOpen && (
-        <Modal animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-          <ExerciseBrowser onSelect={addExercise} onClose={() => setPickerOpen(false)} />
-        </Modal>
+        <ExerciseBrowser onSelect={addExercise} onClose={() => setPickerOpen(false)} />
       )}
       {error !== '' && <Text accessibilityRole="alert" style={{ color: '#d34b4b' }}>{error}</Text>}
       <Button mode="contained" title={busy ? 'Saving…' : source ? 'Save fork' : 'Save workout'} disabled={busy} onPress={submit} />

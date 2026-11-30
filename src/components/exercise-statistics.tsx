@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
-import { DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
+import { DropdownChevron, ExerciseLabel, Field, Label, Panel } from '@/components/workout-ui';
 import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { getExerciseProgress, type ExerciseProgress } from '@/session-progress';
 
@@ -16,15 +17,17 @@ async function loadStatistics(db: SQLiteDatabase) {
   return [...progress].sort(([a], [b]) => a.localeCompare(b));
 }
 
-export default function Statistics() {
+export default function ExerciseStatistics({ menuOpen }: { menuOpen: boolean }) {
   const { items: exercises, loading, error, complete } = useCachedList(loadStatistics, statisticsPreviews);
   const [expandedName, setExpandedName] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
   const matches = exercises.filter(([name]) => name.toLowerCase().includes(search));
+  useAndroidBack(!menuOpen && expandedName !== null, () => setExpandedName(null));
 
   return (
-    <Screen title="Statistics">
+    <>
+      <Label heading>Statistics</Label>
       <Field accessibilityLabel="Find a logged exercise" placeholder="Find a logged exercise" value={query} onChangeText={setQuery} />
       {loading && <Label>Loading statistics…</Label>}
       {error && <Label>Could not load statistics.</Label>}
@@ -41,7 +44,7 @@ export default function Statistics() {
           />
         ))}
       </View>
-    </Screen>
+    </>
   );
 }
 

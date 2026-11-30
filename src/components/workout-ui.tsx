@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ButtonProps, type StyleProp, type ViewStyle } from 'react-native';
-import { Button as PaperButton, Surface, Text, TextInput } from 'react-native-paper';
+import { Button as PaperButton, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appColors as colors, listGap } from '@/constants/theme';
@@ -59,6 +59,25 @@ export function DropdownChevron({ expanded }: { expanded: boolean }) {
   );
 }
 
+export function NavigationRow({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Panel flush>
+      <TouchableRipple accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
+        <View style={styles.navigationRow}>
+          <View style={styles.navigationLabel}><Label>{title}</Label></View>
+          <SymbolView
+            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            tintColor={colors.textSecondary}
+            size={24}
+            accessible={false}
+            importantForAccessibility="no"
+          />
+        </View>
+      </TouchableRipple>
+    </Panel>
+  );
+}
+
 export function Field({ style, joined, ...props }: ComponentProps<typeof TextInput> & { joined?: boolean }) {
   return (
     <TextInput
@@ -102,6 +121,8 @@ export function RemoveButton({ label, onPress }: { label: string; onPress: () =>
 }
 
 const styles = StyleSheet.create({
+  navigationRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: listGap },
+  navigationLabel: { flex: 1 },
   screen: { flex: 1 },
   content: { gap: listGap, padding: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { paddingRight: 100 },

@@ -3,7 +3,7 @@ import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SegmentedButtons } from 'react-native-paper';
 
 import DiscardedWorkouts from '@/components/discarded-workouts';
-import { Button, Label, Panel, Screen } from '@/components/workout-ui';
+import { Label, NavigationRow, Panel, Screen } from '@/components/workout-ui';
 import { getBodyDiagram, setBodyDiagram, type BodyDiagram } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 
@@ -50,7 +50,7 @@ export default function Settings() {
         {error && <Label>Could not load the diagram preference.</Label>}
         {saveError && <Label>Could not save the diagram preference.</Label>}
       </Panel>
-      <Button title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
+      <NavigationRow title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
     </Screen>
   );
 }

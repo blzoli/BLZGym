@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import type { SavedExercise } from '@/database';
 import { getExerciseCatalog, getMuscleGroups, isBundledExercise, loadCustomExercises, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
 import { useCachedList } from '@/hooks/use-cached-list';
 
-type Props = { onSelect?: (name: string) => void; onClose?: () => void };
+type Props = { onSelect?: (name: string) => void; onClose: () => void };
 type Creation = { initialExercise: SavedExercise; variation?: boolean };
 
 const searchModes: Record<ExerciseSearchMode, string> = {
@@ -31,6 +31,16 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
   const { items: savedExercises, error: loadError, refresh: refreshExercises } = useCachedList(loadCustomExercises, customExercisePreviews);
   const [creation, setCreation] = useState<Creation | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const saving = useRef(false);
+
+  function goBack() {
+    if (saving.current) return;
+    if (creation) setCreation(null);
+    else if (showSearchModes) setShowSearchModes(false);
+    else if (expandedId !== null) setExpandedId(null);
+    else onClose();
+  }
+
   const exercises = useMemo(() => getExerciseCatalog(savedExercises), [savedExercises]);
   // Keep typing responsive while the virtualized catalog updates its results.
   const deferredQuery = useDeferredValue(query);
@@ -78,30 +88,31 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
     }
   }
 
-  if (creation) {
-    return <CustomExerciseForm {...creation} choosing={choosing} onCancel={() => setCreation(null)} onSaved={finishCreating} />;
-  }
-
-  return (
+  const content = creation ? (
+    <CustomExerciseForm {...creation} choosing={choosing} onCancel={() => setCreation(null)} onSaved={finishCreating} saving={saving} />
+  ) : (
     <SafeAreaView
-      edges={onClose ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      edges={['top', 'left', 'right', 'bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.container}>
-        <View style={[styles.header, !onClose && styles.catalogHeader]}>
-          {onClose ? (
+        <View style={[styles.header, !choosing && styles.catalogHeader]}>
+          {choosing ? (
             <View style={styles.titleRow}>
               <Label heading>Add exercise</Label>
               <Button mode="text" title="Close" onPress={onClose} />
             </View>
           ) : (
             <ScreenHeading title="Exercises" action={
-              <TouchableRipple
-                accessibilityRole="button"
-                accessibilityLabel="Create custom exercise"
-                onPress={() => setCreation({ initialExercise: { name: query } })}
-                style={styles.addButton}>
-                <Text style={[styles.addIcon, { color: workoutAccent }]}>+</Text>
-              </TouchableRipple>
+              <View style={styles.titleRow}>
+                <Button mode="text" title="Close" onPress={onClose} />
+                <TouchableRipple
+                  accessibilityRole="button"
+                  accessibilityLabel="Create custom exercise"
+                  onPress={() => setCreation({ initialExercise: { name: query } })}
+                  style={styles.addButton}>
+                  <Text style={[styles.addIcon, { color: workoutAccent }]}>+</Text>
+                </TouchableRipple>
+              </View>
             } />
           )}
           <View style={[styles.searchBar, {
@@ -163,7 +174,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
               </View>
             )}
           </View>
-          {onClose && <Button title="Create custom exercise" onPress={() => setCreation({ initialExercise: { name: query } })} />}
+          {choosing && <Button title="Create custom exercise" onPress={() => setCreation({ initialExercise: { name: query } })} />}
           {loadError && <Label>Could not load saved exercises.</Label>}
         </View>
         <FlatList
@@ -178,6 +189,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
       </View>
     </SafeAreaView>
   );
+  return <Modal animationType="slide" onRequestClose={goBack}>{content}</Modal>;
 }
 
 function exerciseKey(item: ExerciseEntry) {

@@ -23,16 +23,16 @@ export default function WorkoutColorPicker({ value, disabled, onChange }: {
 }) {
   return (
     <View accessibilityRole="radiogroup" style={styles.palette}>
-      {palette.map((color) => (
+      {palette.map(({ name, value: hex }) => (
         <Pressable
-          key={color.value}
-          accessibilityLabel={color.name}
+          key={hex}
+          accessibilityLabel={name}
           accessibilityRole="radio"
-          accessibilityState={{ checked: value === color.value, disabled }}
+          accessibilityState={{ checked: value === hex, disabled }}
           disabled={disabled}
-          onPress={() => onChange(color.value)}
-          style={[styles.swatch, { backgroundColor: color.value }, value === color.value && styles.selected]}>
-          {value === color.value && <Text style={styles.check}>{'\u2713'}</Text>}
+          onPress={() => onChange(hex)}
+          style={[styles.swatch, { backgroundColor: hex }, value === hex && styles.selected]}>
+          {value === hex && <Text style={styles.check}>{'\u2713'}</Text>}
         </Pressable>
       ))}
     </View>
