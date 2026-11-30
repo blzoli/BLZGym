@@ -2,16 +2,20 @@ import { type SQLiteDatabase } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SegmentedButtons, Text } from 'react-native-paper';
+import { labelForSlug } from 'react-native-body-parts-anatomy';
 
+import BodyweightChart from '@/components/bodyweight-chart';
 import SessionDetails, { TrendMarker } from '@/components/session-details';
+import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import { getSessions } from '@/database';
+import { getBodyDiagram, getBodyWeights, getLoggedExercises, getMuscleSoreness, getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
-import { dayKey, groupSessionPeriods, groupSessionsByDay, monthCalendarDays, moveMonth, summarizeSessions, type CalendarView, type SummaryPeriod } from '@/progress-calendar';
+import { emptySuggestions, loadExerciseMuscles, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
+import { dayKey, describeRecordedWeight, groupSessionPeriods, groupSessionsByDay, monthCalendarDays, moveMonth, summarizeSessions, type CalendarView, type SummaryPeriod } from '@/progress-calendar';
 import { getSessionRecords, ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
-const calendarPreviews = new WeakMap<SQLiteDatabase, SessionRecord[][]>();
+const calendarPreviews = new WeakMap<SQLiteDatabase, Awaited<ReturnType<typeof loadCalendar>>>();
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const emptySessions: SessionRecord[] = [];
 const trendTypes = Object.keys(trendMarkers) as SessionTrend[];
@@ -19,7 +23,11 @@ const periodsPerPage = 6;
 
 async function loadCalendar(db: SQLiteDatabase) {
   // A cached calendar needs every session to keep day and period totals accurate.
-  return [getSessionRecords(await getSessions(db))];
+  const [sessions, weights, soreness, gender, logged, muscles] = await Promise.all([
+    getSessions(db), getBodyWeights(db), getMuscleSoreness(db),
+    getBodyDiagram(db), getLoggedExercises(db), loadExerciseMuscles(db),
+  ]);
+  return [{ sessions: getSessionRecords(sessions), weights, soreness, gender, logged, muscles }];
 }
 
 export default function ProgressCalendar({ date, onDateChange, view, onViewChange }: {
@@ -29,7 +37,8 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   onViewChange: (view: CalendarView) => void;
 }) {
   const { items, loading, error } = useCachedList(loadCalendar, calendarPreviews);
-  const sessions = items[0] ?? emptySessions;
+  const snapshot = items[0];
+  const sessions = snapshot?.sessions ?? emptySessions;
   const sessionsByDay = useMemo(() => groupSessionsByDay(sessions), [sessions]);
   const periods = useMemo(() => view === 'day' ? [] : groupSessionPeriods(sessions, view), [sessions, view]);
   const [pages, setPages] = useState<Record<SummaryPeriod, number>>({ week: 0, month: 0 });
@@ -47,12 +56,14 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
     ? sessionsByDay.get(openGroup.key)
     : periods.find(({ start }) => dayKey(start) === openGroup?.key)?.sessions) ?? emptySessions;
   const selectedSession = openSessions.length === 1 ? openSessions[0] : openSessions.find((session) => session.id === sessionId);
+  const detailDay = openGroup?.period === 'day' ? openGroup.key
+    : selectedSession ? dayKey(new Date(selectedSession.startedAt)) : null;
   const today = dayKey(new Date());
 
-  function selectDay(day: Date, openSessions = false) {
+  function selectDay(day: Date, showDetails = false) {
     onDateChange(day);
     setSessionId(null);
-    setOpenGroup(openSessions ? { period: 'day', key: dayKey(day) } : null);
+    setOpenGroup(showDetails ? { period: 'day', key: dayKey(day) } : null);
   }
 
   function changePage(direction: number) {
@@ -104,7 +115,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
                     summary.rating === null ? '' : `average satisfaction ${formatRating(summary.rating)} out of 10`,
                     trends.join(', '),
                   ].filter(Boolean).join(', ')}
-                  onPress={() => selectDay(day, summary.count > 0)}
+                  onPress={() => selectDay(day, true)}
                   style={[
                     styles.dateButton,
                     summary.count > 0 && styles.loggedDay,
@@ -187,18 +198,22 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
       {view === 'day' && daySessions.length > 0 && (
         <Button title={daySessions.length === 1 ? 'View workout' : 'View workouts'} onPress={() => selectDay(date, true)} />
       )}
-      {openGroup && openSessions.length > 0 && (
+      {snapshot && <BodyweightChart weights={snapshot.weights} />}
+      {openGroup && (openGroup.period === 'day' || openSessions.length > 0) && (
         <Modal animationType="slide" onRequestClose={() => setOpenGroup(null)}>
           <Screen
-            title={selectedSession?.name ?? 'Select workout'}
+            title={selectedSession?.name ?? (openSessions.length ? 'Select workout' : 'Day details')}
             headerAction={<Button mode="text" title="Close" onPress={() => setOpenGroup(null)} />}>
             {openSessions.length > 1 && selectedSession && (
               <Button mode="text" title="Back to workouts" onPress={() => setSessionId(null)} />
             )}
+            {openGroup.period === 'day' && !selectedSession && (
+              <Label>{date.toLocaleDateString(undefined, { dateStyle: 'full' })}</Label>
+            )}
             {selectedSession ? (
               <Panel>
                 <Label>{new Date(selectedSession.startedAt).toLocaleString()}</Label>
-                <SessionDetails session={selectedSession} />
+                <SessionDetails session={selectedSession} showBodyweight={false} />
               </Panel>
             ) : openSessions.map((session) => (
               <Pressable
@@ -215,12 +230,59 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
                 {session.trend && <TrendMarker trend={session.trend} />}
               </Pressable>
             ))}
+            {detailDay && snapshot && (
+              <DayMeasurements key={detailDay} day={detailDay} snapshot={snapshot} />
+            )}
           </Screen>
         </Modal>
       )}
       {!loading && !error && (view === 'day' ? daySessions.length === 0 : periods.length === 0) && (
         <Label>{view === 'day' ? 'No workouts logged for this day.' : 'Log a workout to see a summary here.'}</Label>
       )}
+    </>
+  );
+}
+
+function DayMeasurements({ day, snapshot }: {
+  day: string;
+  snapshot: Awaited<ReturnType<typeof loadCalendar>>[number];
+}) {
+  const bodyweight = snapshot.weights.findLast((entry) => entry.day <= day);
+  const muscles = snapshot.soreness.filter((entry) => entry.day === day);
+  const estimate = muscles.length === 0
+    ? suggestSoreMuscles(snapshot.logged, snapshot.muscles, new Date(`${day}T12:00:00`))
+    : null;
+  return (
+    <>
+      <Panel>
+        <Label heading>Bodyweight</Label>
+        <Label>{bodyweight
+          ? describeRecordedWeight(bodyweight.weight, bodyweight.day, day)
+          : 'No bodyweight recorded by this date.'}</Label>
+      </Panel>
+      <Panel>
+        <Label heading>Muscle soreness</Label>
+        {estimate && (
+          <>
+            <Label>Estimate from recently worked muscles</Label>
+            <SorenessDiagram gender={snapshot.gender} suggested={estimate} />
+            {estimate.size > 0 ? <SorenessSuggestionLegend /> : <Label>No matching muscles in recent workouts.</Label>}
+          </>
+        )}
+        {muscles.length > 0 && (
+          <SorenessDiagram
+            gender={snapshot.gender}
+            suggested={emptySuggestions}
+            selected={new Map(muscles.map(({ muscle, level }) => [muscle, level]))}
+          />
+        )}
+        {muscles.map(({ muscle, level }) => (
+          <Text key={muscle}>
+            <Text style={{ color: sorenessLevels[level].color }}>● </Text>
+            {labelForSlug(muscle)} · {sorenessLevels[level].label}
+          </Text>
+        ))}
+      </Panel>
     </>
   );
 }

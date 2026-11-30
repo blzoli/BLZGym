@@ -4,6 +4,7 @@ import { Text, TouchableRipple } from 'react-native-paper';
 
 import { DropdownChevron, ExerciseLabel, Label, Panel } from '@/components/workout-ui';
 import { appColors, listGap } from '@/constants/theme';
+import { dayKey, describeRecordedWeight } from '@/progress-calendar';
 import { describeSets } from '@/session-progress';
 import { ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
@@ -19,7 +20,7 @@ export function TrendMarker({ trend, showLabel = false }: { trend: SessionTrend;
   );
 }
 
-export default function SessionDetails({ session }: { session: SessionRecord }) {
+export default function SessionDetails({ session, showBodyweight = true }: { session: SessionRecord; showBodyweight?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={styles.details}>
@@ -56,7 +57,9 @@ export default function SessionDetails({ session }: { session: SessionRecord }) 
       {session.satisfaction !== null && (
         <Text style={{ color: ratingColor(session.satisfaction) }}>Satisfaction {session.satisfaction}/10</Text>
       )}
-      {session.bodyWeight !== null && <Label>Bodyweight {session.bodyWeight.toLocaleString()} kg</Label>}
+      {showBodyweight && session.bodyWeight !== null && session.bodyWeightDay && (
+        <Label>Bodyweight {describeRecordedWeight(session.bodyWeight, session.bodyWeightDay, dayKey(new Date(session.startedAt)))}</Label>
+      )}
       {session.exercises.map((exercise, index) => (
         <Panel key={index} inset>
           <ExerciseLabel name={exercise.name} />

@@ -13,6 +13,13 @@ export function moveDays(date: Date, amount: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + amount, 12);
 }
 
+export function describeRecordedWeight(weight: number, recordedDay: string, displayedDay: string) {
+  const amount = `${weight.toLocaleString()} kg`;
+  if (recordedDay === displayedDay) return amount;
+  const date = new Date(recordedDay).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+  return `${amount} (recorded ${date})`;
+}
+
 function weekdayIndex(date: Date) {
   return (date.getDay() + 6) % 7;
 }

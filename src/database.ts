@@ -22,9 +22,14 @@ export type Session = {
   startedAt: string;
   satisfaction: number | null;
   bodyWeight: number | null;
+  bodyWeightDay: string | null;
   exercises: SessionExercise[];
 };
 export type BodyWeight = { day: string; weight: number };
+export type SorenessLevel = 1 | 2 | 3;
+export type MuscleSoreness = { day: string; muscle: string; level: SorenessLevel };
+export type BodyDiagram = 'male' | 'female';
+export type LoggedExercise = { name: string; startedAt: string };
 export type DraftExerciseInput = {
   name: string;
   comment: string;
@@ -78,6 +83,16 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       day TEXT PRIMARY KEY NOT NULL,
       weight REAL NOT NULL CHECK (weight > 0)
     );
+    CREATE TABLE IF NOT EXISTS muscle_soreness (
+      day TEXT NOT NULL,
+      muscle TEXT NOT NULL,
+      level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 3),
+      PRIMARY KEY (day, muscle)
+    );
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS discarded_sessions (
       id INTEGER PRIMARY KEY,
       workout_id INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
@@ -102,7 +117,12 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     );
     COMMIT;
   `);
-  // Existing databases predate weight tracking. A nullable column preserves old rep logs.
+  // Previously marked muscles keep their dates and start at mild.
+  const sorenessColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(muscle_soreness)');
+  if (!sorenessColumns.some(({ name }) => name === 'level')) {
+    await db.execAsync('ALTER TABLE muscle_soreness ADD COLUMN level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 3)');
+  }
+  // A nullable weight column preserves old rep logs.
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(session_sets)');
   if (!columns.some(({ name }) => name === 'weight')) {
     await db.execAsync('ALTER TABLE session_sets ADD COLUMN weight REAL CHECK (weight >= 0)');
@@ -120,6 +140,25 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   }
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await db.runAsync('DELETE FROM discarded_sessions WHERE discarded_at < ?', cutoff);
+  if (__DEV__) await seedDemoBodyWeights(db);
+}
+
+async function seedDemoBodyWeights(db: SQLiteDatabase) {
+  // Anchor the sample series to the demo workouts so their details can show it.
+  // The insert is atomic and only runs when no bodyweight history exists.
+  await db.execAsync(`
+    WITH anchor(day) AS (
+      SELECT COALESCE(date(MAX(started_at), 'localtime'), date('now', 'localtime'))
+      FROM sessions WHERE name LIKE 'Demo%'
+    ),
+    samples(offset, weight) AS (
+      VALUES ('-42 days', 82.4), ('-35 days', 82.1), ('-28 days', 81.9),
+             ('-21 days', 82.2), ('-14 days', 81.6), ('-7 days', 81.4), ('0 days', 81.2)
+    )
+    INSERT INTO body_weights (day, weight)
+    SELECT date(anchor.day, samples.offset), samples.weight FROM anchor CROSS JOIN samples
+    WHERE NOT EXISTS (SELECT 1 FROM body_weights)
+  `);
 }
 
 export async function saveWorkout(
@@ -284,6 +323,41 @@ export function getBodyWeights(db: SQLiteDatabase) {
   return db.getAllAsync<BodyWeight>('SELECT day, weight FROM body_weights ORDER BY day');
 }
 
+export function getMuscleSoreness(db: SQLiteDatabase) {
+  return db.getAllAsync<MuscleSoreness>('SELECT day, muscle, level FROM muscle_soreness ORDER BY day, muscle');
+}
+
+export async function saveMuscleSoreness(db: SQLiteDatabase, day: string, muscles: ReadonlyMap<string, SorenessLevel>) {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('DELETE FROM muscle_soreness WHERE day = ?', day);
+    for (const [muscle, level] of muscles) {
+      await txn.runAsync('INSERT INTO muscle_soreness (day, muscle, level) VALUES (?, ?, ?)', day, muscle, level);
+    }
+  });
+}
+
+export async function getBodyDiagram(db: SQLiteDatabase): Promise<BodyDiagram> {
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key = 'body_diagram'");
+  return row?.value === 'female' ? 'female' : 'male';
+}
+
+export async function setBodyDiagram(db: SQLiteDatabase, diagram: BodyDiagram) {
+  await db.runAsync(`
+    INSERT INTO app_settings (key, value) VALUES ('body_diagram', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `, diagram);
+}
+
+export function getLoggedExercises(db: SQLiteDatabase) {
+  return db.getAllAsync<LoggedExercise>(`
+    SELECT DISTINCT e.name, s.started_at AS startedAt
+    FROM session_exercises e JOIN sessions s ON s.id = e.session_id
+    WHERE EXISTS (
+      SELECT 1 FROM session_sets t WHERE t.session_exercise_id = e.id AND t.reps > 0
+    )
+  `);
+}
+
 export async function saveBodyWeight(db: SQLiteDatabase, day: string, weight: number) {
   await db.runAsync(`
     INSERT INTO body_weights (day, weight) VALUES (?, ?)
@@ -296,15 +370,17 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
   const rows = await db.getAllAsync<{
     id: number; workoutId: number | null; name: string; startedAt: string; exerciseId: number;
     exerciseName: string; comment: string | null; reps: number | null; weight: number | null;
-    satisfaction: number | null; bodyWeight: number | null; forkedFromWorkoutId: number | null;
+    satisfaction: number | null; bodyWeight: number | null; bodyWeightDay: string | null; forkedFromWorkoutId: number | null;
   }>(`
     SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, e.id AS exerciseId,
            e.name AS exerciseName, e.comment, t.reps, t.weight, s.satisfaction,
            w.forked_from_workout_id AS forkedFromWorkoutId,
-           (SELECT weight FROM body_weights WHERE day <= date(s.started_at, 'localtime')
-            ORDER BY day DESC LIMIT 1) AS bodyWeight
+           bw.weight AS bodyWeight, bw.day AS bodyWeightDay
     FROM sessions s
     LEFT JOIN workouts w ON w.id = s.workout_id
+    LEFT JOIN body_weights bw ON bw.day = (
+      SELECT MAX(day) FROM body_weights WHERE day <= date(s.started_at, 'localtime')
+    )
     JOIN session_exercises e ON e.session_id = s.id
     LEFT JOIN session_sets t ON t.session_exercise_id = e.id
     ORDER BY s.started_at DESC, s.id DESC, e.position, t.position
@@ -317,7 +393,8 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
     if (!session) {
       session = {
         id: row.id, workoutId: row.workoutId, name: row.name, startedAt: row.startedAt,
-        satisfaction: row.satisfaction, bodyWeight: row.bodyWeight, forkedFromWorkoutId: row.forkedFromWorkoutId, exercises: [],
+        satisfaction: row.satisfaction, bodyWeight: row.bodyWeight, bodyWeightDay: row.bodyWeightDay,
+        forkedFromWorkoutId: row.forkedFromWorkoutId, exercises: [],
       };
       sessions.set(row.id, session);
     }

@@ -1,15 +1,55 @@
 import { useState } from 'react';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { SegmentedButtons } from 'react-native-paper';
 
 import DiscardedWorkouts from '@/components/discarded-workouts';
-import { Button, Screen } from '@/components/workout-ui';
+import { Button, Label, Panel, Screen } from '@/components/workout-ui';
+import { getBodyDiagram, setBodyDiagram, type BodyDiagram } from '@/database';
+import { useCachedList } from '@/hooks/use-cached-list';
+
+const diagramPreviews = new WeakMap<SQLiteDatabase, BodyDiagram[]>();
+async function loadDiagram(db: SQLiteDatabase) {
+  return [await getBodyDiagram(db)];
+}
 
 export default function Settings() {
   const [showDiscarded, setShowDiscarded] = useState(false);
+  const db = useSQLiteContext();
+  const { items, loading, error, refresh } = useCachedList(loadDiagram, diagramPreviews);
+  const [pending, setPending] = useState<BodyDiagram>();
+  const [saveError, setSaveError] = useState(false);
+
+  async function changeDiagram(diagram: BodyDiagram) {
+    setPending(diagram);
+    setSaveError(false);
+    try {
+      await setBodyDiagram(db, diagram);
+      await refresh();
+    } catch {
+      setSaveError(true);
+    } finally {
+      setPending(undefined);
+    }
+  }
+
   if (showDiscarded) {
     return <DiscardedWorkouts onBack={() => setShowDiscarded(false)} />;
   }
   return (
     <Screen title="Settings">
+      <Panel>
+        <Label heading>Body diagram</Label>
+        <SegmentedButtons<BodyDiagram>
+          value={pending ?? items[0] ?? 'male'}
+          onValueChange={changeDiagram}
+          buttons={[
+            { value: 'male', label: 'Male', disabled: loading || pending !== undefined },
+            { value: 'female', label: 'Female', disabled: loading || pending !== undefined },
+          ]}
+        />
+        {error && <Label>Could not load the diagram preference.</Label>}
+        {saveError && <Label>Could not save the diagram preference.</Label>}
+      </Panel>
       <Button title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
     </Screen>
   );

@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
+
+import { Button, Field, Label, Panel } from '@/components/workout-ui';
+import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import type { BodyWeight } from '@/database';
+
+const height = 180;
+const left = 58;
+const right = 20;
+const top = 20;
+const bottom = 140;
+const dayMs = 86_400_000;
+
+type DateRange = { from: string; to: string };
+
+function isDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) {
+  const [width, setWidth] = useState(0);
+  const [range, setRange] = useState<DateRange | null>(null);
+  const [draft, setDraft] = useState<DateRange | null>(null);
+  const [error, setError] = useState('');
+  const first = weights[0];
+  const last = weights.at(-1);
+  const visible = range ? weights.filter(({ day }) => day >= range.from && day <= range.to) : weights;
+  const latest = visible.at(-1);
+  const available = width > left + right;
+
+  function applyRange() {
+    if (!draft) return;
+    const from = draft.from.trim();
+    const to = draft.to.trim();
+    if (!isDate(from) || !isDate(to)) {
+      setError('Enter both dates in YYYY-MM-DD format.');
+    } else if (from > to) {
+      setError('The start date must be on or before the end date.');
+    } else {
+      setRange({ from, to });
+      setDraft(null);
+      setError('');
+    }
+  }
+
+  return (
+    <Panel>
+      <Label heading>Bodyweight history</Label>
+      {!last ? <Label>No bodyweight recorded yet.</Label> : (
+        <>
+          <View style={styles.actions}>
+            <Button title="Select date range" onPress={() => {
+              setDraft(range ?? { from: first.day, to: last.day });
+              setError('');
+            }} />
+            {range && <Button mode="text" title="All dates" onPress={() => {
+              setRange(null);
+              setDraft(null);
+              setError('');
+            }} />}
+          </View>
+          {draft && (
+            <>
+              <Label>Enter dates as YYYY-MM-DD.</Label>
+              <View style={styles.actions}>
+                <Field label="From" accessibilityLabel="Start date" style={styles.dateInput} value={draft.from} onChangeText={(from) => setDraft({ ...draft, from })} />
+                <Field label="To" accessibilityLabel="End date" style={styles.dateInput} value={draft.to} onChangeText={(to) => setDraft({ ...draft, to })} />
+              </View>
+              {error !== '' && <Label>{error}</Label>}
+              <View style={styles.actions}>
+                <Button title="Apply range" onPress={applyRange} />
+                <Button mode="text" title="Cancel" onPress={() => setDraft(null)} />
+              </View>
+            </>
+          )}
+          {range && <Label>{dateLabel(range.from)} – {dateLabel(range.to)}</Label>}
+          {latest ? (
+            <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+              {available && <WeightPlot weights={visible} width={width} first={range?.from ?? first.day} last={range?.to ?? last.day} />}
+              <Label>Latest {latest.weight.toLocaleString()} kg</Label>
+            </View>
+          ) : <Label>No bodyweight recorded in this range.</Label>}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function dateLabel(day: string) {
+  return new Date(day).toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC',
+  });
+}
+
+function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; width: number; first: string; last: string }) {
+  const start = Date.parse(first);
+  const duration = (Date.parse(last) - start) / dayMs;
+  const { min, max } = weights.reduce(
+    (range, { weight }) => ({ min: Math.min(range.min, weight), max: Math.max(range.max, weight) }),
+    { min: Infinity, max: -Infinity },
+  );
+  const step = Math.max(0.5, Math.ceil((max - min) / 2) / 2);
+  const low = Math.max(0, Math.floor(min / step) * step - step);
+  const high = Math.ceil(max / step) * step + step;
+  const x = (day: string) => duration === 0 ? (left + width - right) / 2
+    : left + (Date.parse(day) - start) / dayMs / duration * (width - left - right);
+  const y = (weight: number) => bottom - (weight - low) / (high - low) * (bottom - top);
+
+  return (
+    <Svg width={width} height={height} accessible accessibilityLabel="Bodyweight in kilograms by date">
+      <SvgText x={left - 8} y={10} textAnchor="end" fill={colors.textSecondary} fontSize={11}>kg</SvgText>
+      {[high, (high + low) / 2, low].map((tick) => (
+        <SvgText key={tick} x={left - 8} y={y(tick) + 4} textAnchor="end" fill={colors.textSecondary} fontSize={11}>
+          {tick.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+        </SvgText>
+      ))}
+      <Line x1={left} y1={top} x2={left} y2={bottom} stroke={colors.textSecondary} />
+      <Line x1={left} y1={bottom} x2={width - right} y2={bottom} stroke={colors.textSecondary} />
+      {weights.length > 1 && <Polyline points={weights.map(({ day, weight }) => `${x(day)},${y(weight)}`).join(' ')} fill="none" stroke={workoutAccent} strokeWidth={2} />}
+      {weights.map(({ day, weight }) => <Circle key={day} cx={x(day)} cy={y(weight)} r={3} fill={workoutAccent} />)}
+      <SvgText x={left} y={162} fill={colors.textSecondary} fontSize={11}>{dateLabel(first)}</SvgText>
+      {duration > 0 && <SvgText x={width - right} y={162} textAnchor="end" fill={colors.textSecondary} fontSize={11}>{dateLabel(last)}</SvgText>}
+    </Svg>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
+  dateInput: { flex: 1, minWidth: 112 },
+});

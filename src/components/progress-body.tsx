@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 
+import BodySoreness from '@/components/body-soreness';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { getBodyWeights, saveBodyWeight, type BodyWeight } from '@/database';
@@ -56,35 +57,38 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
   }
 
   return (
-    <Panel>
-      <Label heading>Bodyweight</Label>
-      <View style={styles.dateRow}>
-        <Button title="‹" accessibilityLabel="Previous bodyweight day" disabled={saving} onPress={() => selectDay(moveDays(date, -1))} />
-        <Text variant="titleMedium" style={styles.date}>{date.toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text>
-        <Button title="›" accessibilityLabel="Next bodyweight day" disabled={saving} onPress={() => selectDay(moveDays(date, 1))} />
-      </View>
-      {selectedDay !== dayKey(new Date()) && (
-        <Button mode="text" title="Today" disabled={saving} onPress={() => selectDay(new Date())} />
-      )}
-      {loading && <Label>Loading bodyweight…</Label>}
-      {error && <Label>Could not refresh bodyweight.</Label>}
-      {effectiveWeight && (
-        <Text variant="bodyMedium" style={styles.muted}>
-          {effectiveWeight.weight.toLocaleString()} kg {effectiveWeight.day === selectedDay ? 'logged for this day' : 'carried forward'}
-        </Text>
-      )}
-      <Field
-        accessibilityLabel="Bodyweight in kilograms"
-        placeholder="Weight in kg"
-        keyboardType="decimal-pad"
-        value={weightInput}
-        editable={!saving}
-        onChangeText={setWeightInput}
-        onSubmitEditing={submitWeight}
-      />
-      {weightError !== '' && <Label>{weightError}</Label>}
-      <Button mode="contained" title={saving ? 'Saving…' : 'Save bodyweight'} onPress={submitWeight} disabled={saving} />
-    </Panel>
+    <>
+      <Panel>
+        <Label heading>Bodyweight</Label>
+        <View style={styles.dateRow}>
+          <Button title="‹" accessibilityLabel="Previous bodyweight day" disabled={saving} onPress={() => selectDay(moveDays(date, -1))} />
+          <Text variant="titleMedium" style={styles.date}>{date.toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text>
+          <Button title="›" accessibilityLabel="Next bodyweight day" disabled={saving} onPress={() => selectDay(moveDays(date, 1))} />
+        </View>
+        {selectedDay !== dayKey(new Date()) && (
+          <Button mode="text" title="Today" disabled={saving} onPress={() => selectDay(new Date())} />
+        )}
+        {loading && <Label>Loading bodyweight…</Label>}
+        {error && <Label>Could not refresh bodyweight.</Label>}
+        {effectiveWeight && (
+          <Text variant="bodyMedium" style={styles.muted}>
+            {effectiveWeight.weight.toLocaleString()} kg {effectiveWeight.day === selectedDay ? 'logged for this day' : 'carried forward'}
+          </Text>
+        )}
+        <Field
+          accessibilityLabel="Bodyweight in kilograms"
+          placeholder="Weight in kg"
+          keyboardType="decimal-pad"
+          value={weightInput}
+          editable={!saving}
+          onChangeText={setWeightInput}
+          onSubmitEditing={submitWeight}
+        />
+        {weightError !== '' && <Label>{weightError}</Label>}
+        <Button mode="contained" title={saving ? 'Saving…' : 'Save bodyweight'} onPress={submitWeight} disabled={saving} />
+      </Panel>
+      <BodySoreness key={selectedDay} date={date} />
+    </>
   );
 }
 

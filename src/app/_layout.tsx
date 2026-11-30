@@ -3,6 +3,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { Suspense } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MD3DarkTheme, PaperProvider } from 'react-native-paper';
 
 import AppTabs from '@/components/app-tabs';
@@ -47,7 +48,9 @@ export default function TabLayout() {
         }>
           {/* Tab queries start only after the local schema is ready. */}
           <SQLiteProvider databaseName="zolgym.db" onInit={initializeDatabase} useSuspense>
-            <AppTabs />
+            <GestureHandlerRootView style={{ flex: 1 }}>
+              <AppTabs />
+            </GestureHandlerRootView>
           </SQLiteProvider>
         </Suspense>
       </PaperProvider>
