@@ -9,9 +9,9 @@ import SessionDetails, { TrendMarker } from '@/components/session-details';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import { getBodyDiagram, getBodyWeights, getLoggedExercises, getMuscleSoreness, getSessions } from '@/database';
+import { getBodyWeights, getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
-import { emptySuggestions, loadExerciseMuscles, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
+import { emptySuggestions, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
 import { dayKey, describeRecordedWeight, groupSessionPeriods, groupSessionsByDay, monthCalendarDays, moveMonth, summarizeSessions, type CalendarView, type SummaryPeriod } from '@/progress-calendar';
 import { getSessionRecords, ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
@@ -23,11 +23,10 @@ const periodsPerPage = 6;
 
 async function loadCalendar(db: SQLiteDatabase) {
   // A cached calendar needs every session to keep day and period totals accurate.
-  const [sessions, weights, soreness, gender, logged, muscles] = await Promise.all([
-    getSessions(db), getBodyWeights(db), getMuscleSoreness(db),
-    getBodyDiagram(db), getLoggedExercises(db), loadExerciseMuscles(db),
+  const [sessions, weights, soreness] = await Promise.all([
+    getSessions(db), getBodyWeights(db), loadSorenessData(db),
   ]);
-  return [{ sessions: getSessionRecords(sessions), weights, soreness, gender, logged, muscles }];
+  return [{ sessions: getSessionRecords(sessions), weights, ...soreness }];
 }
 
 export default function ProgressCalendar({ date, onDateChange, view, onViewChange }: {
@@ -248,7 +247,7 @@ function DayMeasurements({ day, snapshot }: {
   snapshot: Awaited<ReturnType<typeof loadCalendar>>[number];
 }) {
   const bodyweight = snapshot.weights.findLast((entry) => entry.day <= day);
-  const muscles = snapshot.soreness.filter((entry) => entry.day === day);
+  const muscles = snapshot.records.filter((entry) => entry.day === day);
   const estimate = muscles.length === 0
     ? suggestSoreMuscles(snapshot.logged, snapshot.muscles, new Date(`${day}T12:00:00`))
     : null;

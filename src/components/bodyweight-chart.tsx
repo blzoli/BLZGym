@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
@@ -12,6 +13,7 @@ const right = 20;
 const top = 20;
 const bottom = 140;
 const dayMs = 86_400_000;
+const pointTargetSize = 28;
 
 type DateRange = { from: string; to: string };
 
@@ -80,7 +82,15 @@ export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) 
           {range && <Label>{dateLabel(range.from)} – {dateLabel(range.to)}</Label>}
           {latest ? (
             <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-              {available && <WeightPlot weights={visible} width={width} first={range?.from ?? first.day} last={range?.to ?? last.day} />}
+              {available && (
+                <WeightPlot
+                  key={range ? `${range.from}/${range.to}` : 'all'}
+                  weights={visible}
+                  width={width}
+                  first={range?.from ?? first.day}
+                  last={range?.to ?? last.day}
+                />
+              )}
               <Label>Latest {latest.weight.toLocaleString()} kg</Label>
             </View>
           ) : <Label>No bodyweight recorded in this range.</Label>}
@@ -97,6 +107,7 @@ function dateLabel(day: string) {
 }
 
 function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; width: number; first: string; last: string }) {
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const start = Date.parse(first);
   const duration = (Date.parse(last) - start) / dayMs;
   const { min, max } = weights.reduce(
@@ -109,26 +120,52 @@ function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; wi
   const x = (day: string) => duration === 0 ? (left + width - right) / 2
     : left + (Date.parse(day) - start) / dayMs / duration * (width - left - right);
   const y = (weight: number) => bottom - (weight - low) / (high - low) * (bottom - top);
+  const points = weights.map(({ day, weight }) => ({ day, weight, x: x(day), y: y(weight) }));
+  const selected = points.find(({ day }) => day === selectedDay);
 
   return (
-    <Svg width={width} height={height} accessible accessibilityLabel="Bodyweight in kilograms by date">
-      <SvgText x={left - 8} y={10} textAnchor="end" fill={colors.textSecondary} fontSize={11}>kg</SvgText>
-      {[high, (high + low) / 2, low].map((tick) => (
-        <SvgText key={tick} x={left - 8} y={y(tick) + 4} textAnchor="end" fill={colors.textSecondary} fontSize={11}>
-          {tick.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-        </SvgText>
+    <View accessibilityLabel="Bodyweight in kilograms by date">
+      <Svg width={width} height={height} accessible={false} pointerEvents="none">
+        <SvgText x={left - 8} y={10} textAnchor="end" fill={colors.textSecondary} fontSize={11}>kg</SvgText>
+        {[high, (high + low) / 2, low].map((tick) => (
+          <SvgText key={tick} x={left - 8} y={y(tick) + 4} textAnchor="end" fill={colors.textSecondary} fontSize={11}>
+            {tick.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          </SvgText>
+        ))}
+        <Line x1={left} y1={top} x2={left} y2={bottom} stroke={colors.textSecondary} />
+        <Line x1={left} y1={bottom} x2={width - right} y2={bottom} stroke={colors.textSecondary} />
+        {points.length > 1 && <Polyline points={points.map((point) => `${point.x},${point.y}`).join(' ')} fill="none" stroke={workoutAccent} strokeWidth={2} />}
+        {points.map((point) => <Circle key={point.day} cx={point.x} cy={point.y} r={point.day === selectedDay ? 6 : 3} fill={workoutAccent} />)}
+        <SvgText x={left} y={162} fill={colors.textSecondary} fontSize={11}>{dateLabel(first)}</SvgText>
+        {duration > 0 && <SvgText x={width - right} y={162} textAnchor="end" fill={colors.textSecondary} fontSize={11}>{dateLabel(last)}</SvgText>}
+      </Svg>
+      {points.map((point) => (
+        <Pressable
+          key={point.day}
+          accessibilityRole="button"
+          accessibilityLabel={`${dateLabel(point.day)}, ${point.weight.toLocaleString()} kilograms`}
+          accessibilityState={{ selected: point.day === selectedDay }}
+          onPress={() => setSelectedDay((current) => current === point.day ? null : point.day)}
+          style={[styles.pointTarget, { left: point.x - pointTargetSize / 2, top: point.y - pointTargetSize / 2 }]}
+        />
       ))}
-      <Line x1={left} y1={top} x2={left} y2={bottom} stroke={colors.textSecondary} />
-      <Line x1={left} y1={bottom} x2={width - right} y2={bottom} stroke={colors.textSecondary} />
-      {weights.length > 1 && <Polyline points={weights.map(({ day, weight }) => `${x(day)},${y(weight)}`).join(' ')} fill="none" stroke={workoutAccent} strokeWidth={2} />}
-      {weights.map(({ day, weight }) => <Circle key={day} cx={x(day)} cy={y(weight)} r={3} fill={workoutAccent} />)}
-      <SvgText x={left} y={162} fill={colors.textSecondary} fontSize={11}>{dateLabel(first)}</SvgText>
-      {duration > 0 && <SvgText x={width - right} y={162} textAnchor="end" fill={colors.textSecondary} fontSize={11}>{dateLabel(last)}</SvgText>}
-    </Svg>
+      {selected && (
+        <View pointerEvents="none" style={styles.tooltip}>
+          <Text variant="labelMedium" accessibilityLiveRegion="polite">
+            {new Date(selected.day).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
   dateInput: { flex: 1, minWidth: 112 },
+  pointTarget: { position: 'absolute', width: pointTargetSize, height: pointTargetSize },
+  tooltip: {
+    position: 'absolute', top: 0, right: 0, paddingHorizontal: 10, paddingVertical: 5,
+    backgroundColor: colors.background, borderColor: workoutAccent, borderWidth: 1, borderRadius: 8,
+  },
 });

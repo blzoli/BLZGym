@@ -7,8 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import CustomExerciseForm from '@/components/custom-exercise-form';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import { getSavedExercises, type SavedExercise } from '@/database';
-import { getExerciseCatalog, getMuscleGroups, isBundledExercise, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
+import type { SavedExercise } from '@/database';
+import { getExerciseCatalog, getMuscleGroups, isBundledExercise, loadCustomExercises, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
 import { useCachedList } from '@/hooks/use-cached-list';
 
 type Props = { onSelect?: (name: string) => void; onClose?: () => void };
@@ -21,10 +21,6 @@ const searchModes: Record<ExerciseSearchMode, string> = {
 };
 const searchModeOptions = Object.keys(searchModes) as ExerciseSearchMode[];
 const customExercisePreviews = new WeakMap<SQLiteDatabase, SavedExercise[]>();
-
-async function loadCustomExercises(db: SQLiteDatabase) {
-  return (await getSavedExercises(db)).filter(({ name }) => !isBundledExercise(name));
-}
 
 export default function ExerciseBrowser({ onSelect, onClose }: Props) {
   const [query, setQuery] = useState('');

@@ -2,16 +2,18 @@ import { GROUP_SLUGS, type GroupSlug } from 'react-native-body-parts-anatomy';
 
 import { type SQLiteDatabase } from 'expo-sqlite';
 
-import { getSavedExercises, type LoggedExercise, type SavedExercise } from '@/database';
-import { getExerciseCatalog, isBundledExercise } from '@/exercise-catalog';
+import { getBodyDiagram, getLoggedExercises, getMuscleSoreness, type LoggedExercise, type SavedExercise } from '@/database';
+import { getExerciseCatalog, loadCustomExercises } from '@/exercise-catalog';
 import { dayKey, moveDays } from '@/progress-calendar';
 
 const groupSlugs = new Set<string>(GROUP_SLUGS);
 export const emptySuggestions: ReadonlyMap<GroupSlug, number> = new Map();
 
-export async function loadExerciseMuscles(db: SQLiteDatabase) {
-  const saved = await getSavedExercises(db);
-  return indexExerciseMuscles(getExerciseCatalog(saved.filter(({ name }) => !isBundledExercise(name))));
+export async function loadSorenessData(db: SQLiteDatabase) {
+  const [records, logged, saved, gender] = await Promise.all([
+    getMuscleSoreness(db), getLoggedExercises(db), loadCustomExercises(db), getBodyDiagram(db),
+  ]);
+  return { records, logged, gender, muscles: indexExerciseMuscles(getExerciseCatalog(saved)) };
 }
 
 // Catalog tags describe finer anatomy than some diagram regions, so these aliases

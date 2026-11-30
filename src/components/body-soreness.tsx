@@ -7,18 +7,15 @@ import { Text } from 'react-native-paper';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
-import { getBodyDiagram, getLoggedExercises, getMuscleSoreness, saveMuscleSoreness, type SorenessLevel } from '@/database';
+import { saveMuscleSoreness, type SorenessLevel } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
-import { emptySuggestions, isBodyGroup, loadExerciseMuscles, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
+import { emptySuggestions, isBodyGroup, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
 import { dayKey } from '@/progress-calendar';
 
 const sorenessPreviews = new WeakMap<SQLiteDatabase, Awaited<ReturnType<typeof loadSoreness>>>();
 
 async function loadSoreness(db: SQLiteDatabase) {
-  const [records, logged, muscles, gender] = await Promise.all([
-    getMuscleSoreness(db), getLoggedExercises(db), loadExerciseMuscles(db), getBodyDiagram(db),
-  ]);
-  return [{ records, logged, gender, muscles }];
+  return [await loadSorenessData(db)];
 }
 
 export default function BodySoreness({ date }: { date: Date }) {

@@ -1,5 +1,7 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
 import catalog from '@/data/exercises.json';
-import type { SavedExercise } from '@/database';
+import { getSavedExercises, type SavedExercise } from '@/database';
 
 // Bundled entries are available offline. SQLite supplies the user's custom exercises.
 export type ExerciseEntry = SavedExercise & { id: string };
@@ -54,6 +56,10 @@ const commonExerciseOrder = new Map([
 
 export function isBundledExercise(name: string) {
   return catalogNames.has(name.toLowerCase());
+}
+
+export async function loadCustomExercises(db: SQLiteDatabase) {
+  return (await getSavedExercises(db)).filter(({ name }) => !isBundledExercise(name));
 }
 
 export function getExerciseCatalog(savedExercises: SavedExercise[]): ExerciseEntry[] {
