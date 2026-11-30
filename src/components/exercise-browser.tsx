@@ -5,7 +5,7 @@ import { TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CustomExerciseForm from '@/components/custom-exercise-form';
-import { Button, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
+import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import { getSavedExercises, type SavedExercise } from '@/database';
 import { getExerciseCatalog, getMuscleGroups, isBundledExercise, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
@@ -134,7 +134,8 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
                   borderLeftColor: colors.backgroundSelected,
                   backgroundColor: showSearchModes ? colors.backgroundSelected : colors.backgroundElement,
                 }]}>
-                <Label>{searchModes[searchMode]} ▾</Label>
+                <Label>{searchModes[searchMode]}</Label>
+                <DropdownChevron expanded={showSearchModes} />
               </Pressable>
             </View>
             {showSearchModes && (
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   searchBar: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   searchRow: { flexDirection: 'row', alignItems: 'stretch' },
   searchField: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
-  searchToggle: { justifyContent: 'center', paddingHorizontal: 14, borderLeftWidth: 1 },
+  searchToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 14, borderLeftWidth: 1 },
   searchMenu: { borderTopWidth: 1, gap: listGap, padding: listGap / 2 },
   searchOption: { minHeight: 48, borderRadius: 12, justifyContent: 'center', paddingHorizontal: 14 },
   customFilter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: colors.background },

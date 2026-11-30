@@ -1,15 +1,16 @@
-import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
+import { SymbolView } from 'expo-symbols';
+import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ButtonProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Button as PaperButton, Surface, Text, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { appColors as colors, listGap } from '@/constants/theme';
 
-export function Screen({ title, headerAction, children }: PropsWithChildren<{ title: string; headerAction?: ReactNode }>) {
+export function Screen({ title, headerAction, children }: PropsWithChildren<{ title: string | ReactElement; headerAction?: ReactNode }>) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <ScreenHeading title={title} action={headerAction} />
+        {typeof title === 'string' ? <ScreenHeading title={title} action={headerAction} /> : title}
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -40,6 +41,22 @@ export function Label({ heading, children }: PropsWithChildren<{ heading?: boole
 export function ExerciseLabel({ name, heading }: { name: string; heading?: boolean }) {
   // Format display text only. Stored names link templates, sessions, and statistics.
   return <Label heading={heading}>{name.replace(/\p{L}/u, (letter) => letter.toUpperCase())}</Label>;
+}
+
+export function DropdownChevron({ expanded }: { expanded: boolean }) {
+  return (
+    <SymbolView
+      name={{
+        ios: expanded ? 'chevron.up' : 'chevron.down',
+        android: expanded ? 'keyboard_arrow_up' : 'keyboard_arrow_down',
+        web: expanded ? 'keyboard_arrow_up' : 'keyboard_arrow_down',
+      }}
+      tintColor="#FFFFFF"
+      size={22}
+      accessible={false}
+      importantForAccessibility="no"
+    />
+  );
 }
 
 export function Field({ style, joined, ...props }: ComponentProps<typeof TextInput> & { joined?: boolean }) {

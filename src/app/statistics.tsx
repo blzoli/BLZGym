@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
-import { ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
+import { DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { appColors as colors, listGap } from '@/constants/theme';
@@ -72,7 +72,7 @@ function ExerciseStats({ name, series, expanded, onPress }: {
               {series.length} {series.length === 1 ? 'session' : 'sessions'} · Latest {latest.totalReps} total reps · Best set {latest.bestSet}
             </Text>
           </View>
-          <Text accessible={false} style={summaryColor}>{expanded ? '▴' : '▾'}</Text>
+          <DropdownChevron expanded={expanded} />
         </View>
       </TouchableRipple>
       {expanded && (

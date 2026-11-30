@@ -1,11 +1,11 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Button as PaperButton, Text, TextInput, TouchableRipple } from 'react-native-paper';
 
 import { Button, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
-import { saveSession, type SessionExercise, type Workout } from '@/database';
+import { saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type SessionExercise, type Workout } from '@/database';
 import { appColors as colors, listGap } from '@/constants/theme';
 import type { getPreviousExercises } from '@/session-progress';
 
@@ -19,27 +19,33 @@ type DraftExercise = {
 };
 
 type SessionFormProps = {
-  workout: Workout;
+  workout: Workout & { forkedFromName?: string | null };
   names: string[];
   startedAt: string;
   previous: ReturnType<typeof getPreviousExercises>;
-  onClose: () => void;
+  discarded?: DiscardedSession;
+  onClose: () => void | Promise<void>;
 };
 
-// Keep unfinished input local to the form. Only a saved session reaches SQLite.
-export default function SessionForm({ workout, names, startedAt, previous, onClose }: SessionFormProps) {
+export default function SessionForm({ workout, names, startedAt, previous, discarded, onClose }: SessionFormProps) {
   const db = useSQLiteContext();
-  const nextSetId = useRef(names.length);
+  const nextSetId = useRef(discarded?.exercises.reduce((max, { sets }) => Math.max(max, sets.length), 0) ?? 1);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [exercises, setExercises] = useState<DraftExercise[]>(() => names.map((name, id) => ({
-    name,
-    comment: '',
-    sets: [{ id, reps: '', weight: null }],
-    latest: previous.latest.get(name),
-    sameWorkout: previous.sameWorkout.get(name),
-  })));
+  const [satisfaction, setSatisfaction] = useState<number | null>(discarded?.satisfaction ?? null);
+  const [exercises, setExercises] = useState<DraftExercise[]>(() => {
+    const initial: DraftExerciseInput[] = discarded?.exercises ?? names.map((name) => ({
+      name, comment: '', sets: [{ reps: '', weight: null }],
+    }));
+    return initial.map(({ name, comment, sets }) => ({
+      name,
+      comment,
+      sets: sets.map((set, id) => ({ ...set, id })),
+      latest: previous.latest.get(name),
+      sameWorkout: previous.sameWorkout.get(name),
+    }));
+  });
 
   function updateExercise(index: number, update: (exercise: DraftExercise) => DraftExercise) {
     setExercises((current) => current.map((exercise, position) => position === index ? update(exercise) : exercise));
@@ -86,14 +92,32 @@ export default function SessionForm({ workout, names, startedAt, previous, onClo
       return;
     }
 
+    await finish(
+      () => saveSession(db, workout, startedAt, sessionExercises, satisfaction, discarded?.id),
+      'Could not save the session. Try again.',
+    );
+  }
+
+  function discard() {
+    const draft = exercises.map(({ name, comment, sets }) => ({
+      name, comment, sets: sets.map(({ reps, weight }) => ({ reps, weight })),
+    }));
+    return finish(
+      () => saveDiscardedSession(db, { workoutId: workout.id, startedAt, satisfaction, exercises: draft }, discarded?.id),
+      'Could not store the discarded draft. Try again.',
+    );
+  }
+
+  async function finish(write: () => Promise<void>, failureMessage: string) {
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try {
-      await saveSession(db, workout, startedAt, sessionExercises);
-      onClose();
+      await write();
+      await onClose();
     } catch {
-      setError('Could not save the session. Try again.');
+      setError(failureMessage);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -102,6 +126,9 @@ export default function SessionForm({ workout, names, startedAt, previous, onClo
 
   return (
     <Screen title={workout.name}>
+      {workout.forkedFromName && (
+        <Text variant="bodySmall" style={{ color: colors.textSecondary }}>Forked from {workout.forkedFromName}</Text>
+      )}
       {exercises.map((exercise, index) => (
         <Panel key={index}>
           <ExerciseLabel name={exercise.name} heading />
@@ -173,9 +200,32 @@ export default function SessionForm({ workout, names, startedAt, previous, onClo
           }} />
         </Panel>
       ))}
+      <Panel>
+        <Label>Workout satisfaction (optional)</Label>
+        <View accessibilityRole="radiogroup" style={styles.ratingScale}>
+          {Array.from({ length: 10 }, (_, index) => index + 1).map((score) => (
+            <Pressable
+              key={score}
+              accessibilityRole="radio"
+              accessibilityLabel={`Satisfaction ${score} out of 10`}
+              accessibilityState={{ checked: satisfaction === score, disabled: busy }}
+              disabled={busy}
+              onPress={() => setSatisfaction(satisfaction === score ? null : score)}
+              style={[styles.ratingScore, satisfaction === score && styles.ratingSelected]}>
+              <Label>{score}</Label>
+            </Pressable>
+          ))}
+        </View>
+        {satisfaction !== null && <Button mode="text" title="Clear rating" disabled={busy} onPress={() => setSatisfaction(null)} />}
+      </Panel>
       {error !== '' && <Label>{error}</Label>}
       <Button mode="contained" title={busy ? 'Saving…' : 'Save session'} disabled={busy} onPress={submit} />
-      <Button mode="text" title="Discard session" disabled={busy} onPress={onClose} />
+      <Button mode="text" title="Discard session" disabled={busy} onPress={() => {
+        Alert.alert('Discard session?', 'Are you sure? You can resume this draft from Settings for 30 days.', [
+          { text: 'Keep editing', style: 'cancel' },
+          { text: 'Discard', style: 'destructive', onPress: () => { void discard(); } },
+        ]);
+      }} />
     </Screen>
   );
 }
@@ -231,6 +281,9 @@ function PreviousResult({ title, previous, disabled, setCount, onCopy }: {
 }
 
 const styles = StyleSheet.create({
+  ratingScale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 252 },
+  ratingScore: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  ratingSelected: { backgroundColor: colors.backgroundSelected, borderColor: colors.text, borderWidth: 1 },
   setFields: { flexDirection: 'row', alignItems: 'center', gap: listGap },
   setField: { flex: 1 },
   commentPlaceholder: { textAlign: 'center', textAlignVertical: 'center' },

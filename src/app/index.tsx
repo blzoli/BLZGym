@@ -6,16 +6,17 @@ import { Dialog, Portal, SegmentedButtons, Text, TouchableRipple } from 'react-n
 import MakeWorkout from '@/components/make-workout';
 import SessionForm from '@/components/session-form';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
-import { Button, Label, Panel, Screen } from '@/components/workout-ui';
+import { Button, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
-import { getSessions, getWorkoutExercises, getWorkouts, setWorkoutActive, setWorkoutColor, type SplitWorkout, type Workout } from '@/database';
+import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
 
 // This tab owns navigation between the workout list, creation, and in-session form.
 type WorkoutView =
   | { type: 'list' | 'create' }
-  | { type: 'session'; workout: Workout; names: string[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
+  | { type: 'fork'; workout: SplitWorkout; names: string[] }
+  | { type: 'session'; workout: SplitWorkout; names: string[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
 
 const workoutPreviews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
 
@@ -27,6 +28,8 @@ export default function SelectWorkout() {
   const [section, setSection] = useState('active');
   const [editing, setEditing] = useState(false);
   const [colorWorkout, setColorWorkout] = useState<SplitWorkout | null>(null);
+  const [renameDraft, setRenameDraft] = useState<{ id: number; name: string } | null>(null);
+  const [renameError, setRenameError] = useState('');
   const [view, setView] = useState<WorkoutView>({ type: 'list' });
   const [error, setError] = useState('');
   const visibleWorkouts = workouts.filter((workout) => Boolean(workout.active) === (section === 'active'));
@@ -34,18 +37,23 @@ export default function SelectWorkout() {
   async function finishCreating() {
     setError('');
     await refreshWorkouts();
-    // New templates start unchecked, so show where the saved workout landed.
-    setSection('archive');
+    // A fork takes the original's place in Active. Standalone templates start in Archive.
+    setSection(view.type === 'fork' ? 'active' : 'archive');
     setView({ type: 'list' });
   }
 
-  async function start(workout: Workout) {
+  async function openWorkout(workout: SplitWorkout, mode: 'session' | 'fork') {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try {
-      const [names, history] = await Promise.all([getWorkoutExercises(db, workout.id), getSessions(db)]);
+      const namesRequest = getWorkoutExercises(db, workout.id);
+      if (mode === 'fork') {
+        setView({ type: 'fork', workout, names: await namesRequest });
+        return;
+      }
+      const [names, history] = await Promise.all([namesRequest, getSessions(db)]);
       const previous = getPreviousExercises(history, names, workout.id);
       setView({ type: 'session', workout, names, previous, startedAt: new Date().toISOString() });
     } catch {
@@ -89,12 +97,41 @@ export default function SelectWorkout() {
     }
   }
 
+  async function submitRename() {
+    if (!renameDraft || pending.current) return;
+    const name = renameDraft.name.trim();
+    if (!name) {
+      setRenameError('Enter a workout name.');
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
+    setRenameError('');
+    try {
+      await renameWorkout(db, renameDraft.id, name);
+      await refreshWorkouts();
+      setRenameDraft(null);
+    } catch {
+      setRenameError('Could not rename the workout. Try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   if (view.type === 'session') {
     return <SessionForm {...view} onClose={() => setView({ type: 'list' })} />;
   }
 
-  if (view.type === 'create') {
-    return <MakeWorkout onClose={() => setView({ type: 'list' })} onSaved={finishCreating} />;
+  if (view.type === 'create' || view.type === 'fork') {
+    return (
+      <MakeWorkout
+        source={view.type === 'fork' ? view.workout : undefined}
+        initialExercises={view.type === 'fork' ? view.names : undefined}
+        onClose={() => setView({ type: 'list' })}
+        onSaved={finishCreating}
+      />
+    );
   }
 
   return (
@@ -133,11 +170,18 @@ export default function SelectWorkout() {
             <Panel flush style={styles.workoutTile} borderColor={workout.active ? workoutAccent : 'transparent'}>
               <TouchableRipple
                 accessibilityRole="button"
-                accessibilityLabel={`Start ${workout.name}`}
+                accessibilityLabel={`${editing ? 'Rename' : 'Start'} ${workout.name}`}
                 disabled={busy}
-                onPress={() => start(workout)}
+                onPress={() => {
+                  if (editing) {
+                    setRenameError('');
+                    setRenameDraft({ id: workout.id, name: workout.name });
+                  } else {
+                    void openWorkout(workout, 'session');
+                  }
+                }}
                 style={[styles.workoutAction, editing && styles.editingAction]}>
-                <Text variant="titleMedium" style={styles.workoutName} numberOfLines={3}>{workout.name}</Text>
+                <Text variant="titleMedium" style={styles.workoutName} numberOfLines={editing ? 2 : 3}>{workout.name}</Text>
               </TouchableRipple>
               {editing && (
                 <TouchableRipple
@@ -151,6 +195,17 @@ export default function SelectWorkout() {
                     {!!workout.active && <Text style={styles.tick}>✓</Text>}
                   </View>
                 </TouchableRipple>
+              )}
+              {editing && (
+                <View style={styles.forkAction}>
+                  <Button
+                    mode="text"
+                    title="Fork"
+                    accessibilityLabel={`Fork ${workout.name}`}
+                    disabled={busy}
+                    onPress={() => openWorkout(workout, 'fork')}
+                  />
+                </View>
               )}
               {editing ? (
                 <TouchableRipple
@@ -184,6 +239,27 @@ export default function SelectWorkout() {
           </Dialog>
         </Portal>
       )}
+      {renameDraft && (
+        <Portal>
+          <Dialog visible onDismiss={() => setRenameDraft(null)} dismissable={!busy} dismissableBackButton={!busy}>
+            <Dialog.Title>Rename workout</Dialog.Title>
+            <Dialog.Content>
+              <Field
+                accessibilityLabel="Workout name"
+                value={renameDraft.name}
+                editable={!busy}
+                onChangeText={(name) => setRenameDraft((current) => current && { ...current, name })}
+                onSubmitEditing={submitRename}
+              />
+              {renameError !== '' && <Label>{renameError}</Label>}
+            </Dialog.Content>
+            <Dialog.Actions>
+              <Button mode="text" title="Cancel" disabled={busy} onPress={() => setRenameDraft(null)} />
+              <Button mode="contained" title="Save name" disabled={busy} onPress={submitRename} />
+            </Dialog.Actions>
+          </Dialog>
+        </Portal>
+      )}
     </Screen>
   );
 }
@@ -194,7 +270,8 @@ const styles = StyleSheet.create({
   workoutCell: { width: '50%', paddingHorizontal: listGap / 2 },
   workoutTile: { width: '100%', aspectRatio: 1 },
   workoutAction: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
-  editingAction: { paddingTop: 28 },
+  editingAction: { paddingVertical: 42 },
+  forkAction: { position: 'absolute', bottom: 0, left: 8, right: 8 },
   workoutName: { textAlign: 'center' },
   tileCheckbox: { position: 'absolute', top: 4, left: 4 },
   tileColor: { position: 'absolute', top: 4, right: 4 },

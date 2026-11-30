@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 // Workouts are reusable templates. Sessions store their own snapshots of names and sets.
 export type Workout = { id: number; name: string };
-export type SplitWorkout = Workout & { active: number; color: string | null };
+export type SplitWorkout = Workout & { active: number; color: string | null; forkedFromName: string | null };
 export type ExerciseDetails = {
   target?: string;
   equipment?: string;
@@ -17,9 +17,30 @@ export type SessionExercise = { name: string; comment: string; sets: SessionSet[
 export type Session = {
   id: number;
   workoutId: number | null;
+  forkedFromWorkoutId: number | null;
   name: string;
   startedAt: string;
+  satisfaction: number | null;
+  bodyWeight: number | null;
   exercises: SessionExercise[];
+};
+export type BodyWeight = { day: string; weight: number };
+export type DraftExerciseInput = {
+  name: string;
+  comment: string;
+  sets: { reps: string; weight: string | null }[];
+};
+type DiscardedInput = {
+  workoutId: number;
+  startedAt: string;
+  satisfaction: number | null;
+  exercises: DraftExerciseInput[];
+};
+export type DiscardedSession = DiscardedInput & {
+  id: number;
+  workoutName: string;
+  forkedFromName: string | null;
+  discardedAt: string;
 };
 
 export async function initializeDatabase(db: SQLiteDatabase) {
@@ -27,7 +48,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`
     BEGIN;
     CREATE TABLE IF NOT EXISTS workouts (
-      id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT,
+      forked_from_workout_id INTEGER REFERENCES workouts(id) ON DELETE SET NULL
     );
     CREATE TABLE IF NOT EXISTS active_workouts (
       workout_id INTEGER PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE
@@ -49,7 +71,19 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       id INTEGER PRIMARY KEY,
       workout_id INTEGER REFERENCES workouts(id) ON DELETE SET NULL,
       name TEXT NOT NULL,
-      started_at TEXT NOT NULL
+      started_at TEXT NOT NULL,
+      satisfaction INTEGER CHECK (satisfaction BETWEEN 1 AND 10)
+    );
+    CREATE TABLE IF NOT EXISTS body_weights (
+      day TEXT PRIMARY KEY NOT NULL,
+      weight REAL NOT NULL CHECK (weight > 0)
+    );
+    CREATE TABLE IF NOT EXISTS discarded_sessions (
+      id INTEGER PRIMARY KEY,
+      workout_id INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+      started_at TEXT NOT NULL,
+      discarded_at TEXT NOT NULL,
+      draft TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS session_exercises (
       id INTEGER PRIMARY KEY,
@@ -77,12 +111,31 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   if (!workoutColumns.some(({ name }) => name === 'color')) {
     await db.execAsync('ALTER TABLE workouts ADD COLUMN color TEXT');
   }
+  if (!workoutColumns.some(({ name }) => name === 'forked_from_workout_id')) {
+    await db.execAsync('ALTER TABLE workouts ADD COLUMN forked_from_workout_id INTEGER REFERENCES workouts(id) ON DELETE SET NULL');
+  }
+  const sessionColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(sessions)');
+  if (!sessionColumns.some(({ name }) => name === 'satisfaction')) {
+    await db.execAsync('ALTER TABLE sessions ADD COLUMN satisfaction INTEGER CHECK (satisfaction BETWEEN 1 AND 10)');
+  }
+  const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  await db.runAsync('DELETE FROM discarded_sessions WHERE discarded_at < ?', cutoff);
 }
 
-export async function saveWorkout(db: SQLiteDatabase, name: string, exercises: string[], color: string | null = null) {
+export async function saveWorkout(
+  db: SQLiteDatabase, name: string, exercises: string[], color: string | null = null,
+  forkedFromWorkoutId: number | null = null,
+) {
   // Save the template and its ordered exercises together.
   await db.withExclusiveTransactionAsync(async (txn) => {
-    const workout = await txn.runAsync('INSERT INTO workouts (name, color) VALUES (?, ?)', name, color);
+    if (forkedFromWorkoutId !== null &&
+        !await txn.getFirstAsync('SELECT id FROM workouts WHERE id = ?', forkedFromWorkoutId)) {
+      throw new Error('The original workout no longer exists.');
+    }
+    const workout = await txn.runAsync(
+      'INSERT INTO workouts (name, color, forked_from_workout_id) VALUES (?, ?, ?)',
+      name, color, forkedFromWorkoutId,
+    );
     for (const [position, exercise] of exercises.entries()) {
       await txn.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise);
       await txn.runAsync(
@@ -90,19 +143,34 @@ export async function saveWorkout(db: SQLiteDatabase, name: string, exercises: s
         workout.lastInsertRowId, position, exercise,
       );
     }
+    if (forkedFromWorkoutId !== null) {
+      // The fork replaces its source in the active split only after the new template is saved.
+      await setWorkoutActive(txn, forkedFromWorkoutId, false);
+      await setWorkoutActive(txn, workout.lastInsertRowId, true);
+    }
   });
 }
 
 export function getWorkouts(db: SQLiteDatabase) {
   return db.getAllAsync<SplitWorkout>(`
-    SELECT w.id, w.name, w.color, a.workout_id IS NOT NULL AS active
-    FROM workouts w LEFT JOIN active_workouts a ON a.workout_id = w.id
+    SELECT w.id, w.name, w.color, a.workout_id IS NOT NULL AS active, original.name AS forkedFromName
+    FROM workouts w
+    LEFT JOIN active_workouts a ON a.workout_id = w.id
+    LEFT JOIN workouts original ON original.id = w.forked_from_workout_id
     ORDER BY active DESC, w.name COLLATE NOCASE, w.id
   `);
 }
 
 export async function setWorkoutColor(db: SQLiteDatabase, id: number, color: string) {
   await db.runAsync('UPDATE workouts SET color = ? WHERE id = ?', color, id);
+}
+
+export async function renameWorkout(db: SQLiteDatabase, id: number, name: string) {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('UPDATE workouts SET name = ? WHERE id = ?', name, id);
+    // Update snapshots by workout ID so duplicate names and forks retain their own identity.
+    await txn.runAsync('UPDATE sessions SET name = ? WHERE workout_id = ?', name, id);
+  });
 }
 
 export async function setWorkoutActive(db: SQLiteDatabase, id: number, active: boolean) {
@@ -158,13 +226,16 @@ export async function getWorkoutExercises(db: SQLiteDatabase, workoutId: number)
 
 export async function saveSession(
   db: SQLiteDatabase, workout: Workout, startedAt: string, exercises: SessionExercise[],
+  satisfaction: number | null = null,
+  discardedId: number | null = null,
 ) {
   // A failed write rolls back the session, its exercise comments, and all its sets.
   await db.withExclusiveTransactionAsync(async (txn) => {
     const session = await txn.runAsync(
-      'INSERT INTO sessions (workout_id, name, started_at) VALUES (?, ?, ?)',
-      workout.id, workout.name, startedAt,
+      'INSERT INTO sessions (workout_id, name, started_at, satisfaction) SELECT id, name, ?, ? FROM workouts WHERE id = ?',
+      startedAt, satisfaction, workout.id,
     );
+    if (!session.changes) throw new Error('The workout no longer exists.');
     for (const [position, exercise] of exercises.entries()) {
       const result = await txn.runAsync(
         'INSERT INTO session_exercises (session_id, position, name, comment) VALUES (?, ?, ?, ?)',
@@ -177,7 +248,47 @@ export async function saveSession(
         );
       }
     }
+    if (discardedId !== null) {
+      const removed = await txn.runAsync('DELETE FROM discarded_sessions WHERE id = ? AND workout_id = ?', discardedId, workout.id);
+      if (!removed.changes) throw new Error('The discarded draft no longer exists.');
+    }
   });
+}
+
+export async function saveDiscardedSession(
+  db: SQLiteDatabase,
+  { workoutId, startedAt, satisfaction, exercises }: DiscardedInput,
+  id: number | null = null,
+) {
+  // Keep raw field text, including incomplete reps and inherited weights, for resuming.
+  await db.runAsync(`
+    INSERT INTO discarded_sessions (id, workout_id, started_at, discarded_at, draft)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET discarded_at = excluded.discarded_at, draft = excluded.draft
+  `, id, workoutId, startedAt, new Date().toISOString(), JSON.stringify({ exercises, satisfaction }));
+}
+
+export async function getDiscardedSessions(db: SQLiteDatabase): Promise<DiscardedSession[]> {
+  const rows = await db.getAllAsync<Omit<DiscardedSession, 'exercises' | 'satisfaction'> & { draft: string }>(`
+    SELECT d.id, d.workout_id AS workoutId, w.name AS workoutName,
+           original.name AS forkedFromName, d.started_at AS startedAt, d.discarded_at AS discardedAt, d.draft
+    FROM discarded_sessions d
+    JOIN workouts w ON w.id = d.workout_id
+    LEFT JOIN workouts original ON original.id = w.forked_from_workout_id
+    ORDER BY d.discarded_at DESC, d.id DESC
+  `);
+  return rows.map(({ draft, ...row }) => ({ ...row, ...JSON.parse(draft) as Pick<DiscardedSession, 'exercises' | 'satisfaction'> }));
+}
+
+export function getBodyWeights(db: SQLiteDatabase) {
+  return db.getAllAsync<BodyWeight>('SELECT day, weight FROM body_weights ORDER BY day');
+}
+
+export async function saveBodyWeight(db: SQLiteDatabase, day: string, weight: number) {
+  await db.runAsync(`
+    INSERT INTO body_weights (day, weight) VALUES (?, ?)
+    ON CONFLICT(day) DO UPDATE SET weight = excluded.weight
+  `, day, weight);
 }
 
 export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
@@ -185,10 +296,15 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
   const rows = await db.getAllAsync<{
     id: number; workoutId: number | null; name: string; startedAt: string; exerciseId: number;
     exerciseName: string; comment: string | null; reps: number | null; weight: number | null;
+    satisfaction: number | null; bodyWeight: number | null; forkedFromWorkoutId: number | null;
   }>(`
     SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, e.id AS exerciseId,
-           e.name AS exerciseName, e.comment, t.reps, t.weight
+           e.name AS exerciseName, e.comment, t.reps, t.weight, s.satisfaction,
+           w.forked_from_workout_id AS forkedFromWorkoutId,
+           (SELECT weight FROM body_weights WHERE day <= date(s.started_at, 'localtime')
+            ORDER BY day DESC LIMIT 1) AS bodyWeight
     FROM sessions s
+    LEFT JOIN workouts w ON w.id = s.workout_id
     JOIN session_exercises e ON e.session_id = s.id
     LEFT JOIN session_sets t ON t.session_exercise_id = e.id
     ORDER BY s.started_at DESC, s.id DESC, e.position, t.position
@@ -199,7 +315,10 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
   for (const row of rows) {
     let session = sessions.get(row.id);
     if (!session) {
-      session = { id: row.id, workoutId: row.workoutId, name: row.name, startedAt: row.startedAt, exercises: [] };
+      session = {
+        id: row.id, workoutId: row.workoutId, name: row.name, startedAt: row.startedAt,
+        satisfaction: row.satisfaction, bodyWeight: row.bodyWeight, forkedFromWorkoutId: row.forkedFromWorkoutId, exercises: [],
+      };
       sessions.set(row.id, session);
     }
     let exercise = exercises.get(row.exerciseId);

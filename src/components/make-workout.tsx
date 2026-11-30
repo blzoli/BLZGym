@@ -5,16 +5,23 @@ import { Modal, Text } from 'react-native';
 import ExerciseBrowser from '@/components/exercise-browser';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import { Button, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
-import { saveWorkout } from '@/database';
+import { saveWorkout, type SplitWorkout } from '@/database';
 
-export default function MakeWorkout({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+type Props = {
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+  source?: SplitWorkout;
+  initialExercises?: string[];
+};
+
+export default function MakeWorkout({ onClose, onSaved, source, initialExercises = [] }: Props) {
   const db = useSQLiteContext();
-  const nextId = useRef(1);
+  const nextId = useRef(initialExercises.length);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState(defaultWorkoutColor);
-  const [exercises, setExercises] = useState<{ id: number; name: string }[]>([]);
+  const [name, setName] = useState(source ? `${source.name} (fork)` : '');
+  const [color, setColor] = useState(source?.color ?? defaultWorkoutColor);
+  const [exercises, setExercises] = useState(() => initialExercises.map((name, id) => ({ name, id })));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,7 +43,7 @@ export default function MakeWorkout({ onClose, onSaved }: { onClose: () => void;
     setBusy(true);
     setError('');
     try {
-      await saveWorkout(db, workoutName, exercises.map((exercise) => exercise.name), color);
+      await saveWorkout(db, workoutName, exercises.map((exercise) => exercise.name), color, source?.id);
       await onSaved();
     } catch {
       setError('Could not save the workout. Try again.');
@@ -47,7 +54,8 @@ export default function MakeWorkout({ onClose, onSaved }: { onClose: () => void;
   }
 
   return (
-    <Screen title="Make workout" headerAction={<Button mode="text" title="Cancel" disabled={busy} onPress={onClose} />}>
+    <Screen title={source ? 'Fork workout' : 'Make workout'} headerAction={<Button mode="text" title="Cancel" disabled={busy} onPress={onClose} />}>
+      {source && <Label>Saving will move {source.name} to Archive.</Label>}
       <Label>Workout name</Label>
       <Field accessibilityLabel="Workout name" placeholder="e.g. Upper body" value={name} onChangeText={setName} editable={!busy} />
       <Label>Workout color</Label>
@@ -67,7 +75,7 @@ export default function MakeWorkout({ onClose, onSaved }: { onClose: () => void;
         </Modal>
       )}
       {error !== '' && <Text accessibilityRole="alert" style={{ color: '#d34b4b' }}>{error}</Text>}
-      <Button mode="contained" title={busy ? 'Saving…' : 'Save workout'} disabled={busy} onPress={submit} />
+      <Button mode="contained" title={busy ? 'Saving…' : source ? 'Save fork' : 'Save workout'} disabled={busy} onPress={submit} />
     </Screen>
   );
 }

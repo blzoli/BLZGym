@@ -3,20 +3,26 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
-import { ExerciseLabel, Label, Panel, Screen } from '@/components/workout-ui';
-import { getSessions, type Session } from '@/database';
+import SessionDetails, { TrendMarker } from '@/components/session-details';
+import { DropdownChevron, Label, Panel } from '@/components/workout-ui';
+import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
-import { appColors as colors, listGap } from '@/constants/theme';
-import { describeSets } from '@/session-progress';
+import { appColors as colors } from '@/constants/theme';
+import { getSessionRecords, type SessionRecord } from '@/workout-progress';
 
-const historyPreviews = new WeakMap<SQLiteDatabase, Session[]>();
+const historyPreviews = new WeakMap<SQLiteDatabase, SessionRecord[]>();
 
-export default function History() {
-  const { items: sessions, loading, error } = useCachedList(getSessions, historyPreviews);
+async function loadHistory(db: SQLiteDatabase) {
+  return getSessionRecords(await getSessions(db));
+}
+
+export default function SessionHistory() {
+  const { items: sessions, loading, error } = useCachedList(loadHistory, historyPreviews);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   return (
-    <Screen title="Session history">
+    <>
+      <Label heading>Session history</Label>
       {loading && <Label>Loading sessions…</Label>}
       {error && <Label>Could not load session history.</Label>}
       {!loading && !error && sessions.length === 0 && <Label>Completed sessions will appear here.</Label>}
@@ -33,29 +39,24 @@ export default function History() {
                   <Label heading>{session.name}</Label>
                   <Text style={{ color: colors.textSecondary }}>{new Date(session.startedAt).toLocaleString()}</Text>
                 </View>
-                <Text accessible={false} style={{ color: colors.textSecondary }}>{expanded ? '▴' : '▾'}</Text>
+                {session.trend && <TrendMarker trend={session.trend} />}
+                <DropdownChevron expanded={expanded} />
               </View>
             </TouchableRipple>
             {expanded && (
               <View style={styles.details}>
-                {session.exercises.map((exercise, index) => (
-                  <Panel key={index} inset>
-                    <ExerciseLabel name={exercise.name} />
-                    <Label>{describeSets(exercise.sets).join(' · ') || 'No sets logged'}</Label>
-                    {exercise.comment !== '' && <Label>{exercise.comment}</Label>}
-                  </Panel>
-                ))}
+                <SessionDetails session={session} />
               </View>
             )}
           </Panel>
         );
       })}
-    </Screen>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   row: { minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
   summary: { flex: 1, gap: 4 },
-  details: { gap: listGap, paddingHorizontal: 20, paddingBottom: 20 },
+  details: { paddingHorizontal: 20, paddingBottom: 20 },
 });
