@@ -288,7 +288,10 @@ export async function saveSession(
       }
     }
     if (discardedId !== null) {
-      const removed = await txn.runAsync('DELETE FROM discarded_sessions WHERE id = ? AND workout_id = ?', discardedId, workout.id);
+      const removed = await txn.runAsync(
+        'DELETE FROM discarded_sessions WHERE id = ? AND workout_id = ? AND started_at = ?',
+        discardedId, workout.id, startedAt,
+      );
       if (!removed.changes) throw new Error('The discarded draft no longer exists.');
     }
   });
@@ -300,11 +303,22 @@ export async function saveDiscardedSession(
   id: number | null = null,
 ) {
   // Keep raw field text, including incomplete reps and inherited weights, for resuming.
-  await db.runAsync(`
-    INSERT INTO discarded_sessions (id, workout_id, started_at, discarded_at, draft)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET discarded_at = excluded.discarded_at, draft = excluded.draft
-  `, id, workoutId, startedAt, new Date().toISOString(), JSON.stringify({ exercises, satisfaction }));
+  const updatedAt = new Date().toISOString();
+  const draft = JSON.stringify({ exercises, satisfaction });
+  if (id === null) {
+    const result = await db.runAsync(`
+      INSERT INTO discarded_sessions (workout_id, started_at, discarded_at, draft)
+      VALUES (?, ?, ?, ?)
+    `, workoutId, startedAt, updatedAt, draft);
+    return result.lastInsertRowId;
+  }
+  // An old editor must never recreate a draft after it has been finalized.
+  const result = await db.runAsync(`
+    UPDATE discarded_sessions SET discarded_at = ?, draft = ?
+    WHERE id = ? AND workout_id = ? AND started_at = ?
+  `, updatedAt, draft, id, workoutId, startedAt);
+  if (!result.changes) throw new Error('The discarded draft no longer exists.');
+  return id;
 }
 
 export async function getDiscardedSessions(db: SQLiteDatabase): Promise<DiscardedSession[]> {

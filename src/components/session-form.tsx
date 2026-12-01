@@ -35,22 +35,57 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   const confirmingDiscard = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [satisfaction, setSatisfaction] = useState<number | null>(discarded?.satisfaction ?? null);
-  const [exercises, setExercises] = useState<DraftExercise[]>(() => {
+  const [autosaveFailed, setAutosaveFailed] = useState(false);
+  const [draft, setDraft] = useState(() => {
     const initial: DraftExerciseInput[] = discarded?.exercises ?? names.map((name) => ({
       name, comment: '', sets: [{ reps: '', weight: null }],
     }));
-    return initial.map(({ name, comment, sets }) => ({
+    const exercises: DraftExercise[] = initial.map(({ name, comment, sets }) => ({
       name,
       comment,
       sets: sets.map((set, id) => ({ ...set, id })),
       latest: previous.latest.get(name),
       sameWorkout: previous.sameWorkout.get(name),
     }));
+    return { exercises, satisfaction: discarded?.satisfaction ?? null };
   });
+  const { exercises, satisfaction } = draft;
+  const latestDraft = useRef(draft);
+  const initialDraft = useRef(draft);
+  const draftId = useRef(discarded?.id ?? null);
+  const writes = useRef(Promise.resolve());
+
+  async function persistDraft({ exercises, satisfaction }: typeof draft) {
+    draftId.current = await saveDiscardedSession(db, {
+      workoutId: workout.id, startedAt, satisfaction,
+      exercises: exercises.map(({ name, comment, sets }) => ({
+        name, comment, sets: sets.map(({ reps, weight }) => ({ reps, weight })),
+      })),
+    }, draftId.current);
+  }
+
+  function recordEdit(next: typeof draft) {
+    if (pending.current) return;
+    latestDraft.current = next;
+    setDraft(next);
+    // Queue writes at the edit itself. Android can kill the process without
+    // delivering an exit event, and slower writes must never replace newer ones.
+    writes.current = writes.current.then(async () => {
+      try {
+        await persistDraft(next);
+        setAutosaveFailed(false);
+      } catch {
+        setAutosaveFailed(true);
+      }
+    });
+  }
 
   function updateExercise(index: number, update: (exercise: DraftExercise) => DraftExercise) {
-    setExercises((current) => current.map((exercise, position) => position === index ? update(exercise) : exercise));
+    const current = latestDraft.current;
+    recordEdit({
+      ...current,
+      exercises: current.exercises.map((exercise, position) => position === index ? update(exercise) : exercise),
+    });
   }
 
   function updateSet(index: number, id: number, values: Partial<Pick<DraftSet, 'weight' | 'reps'>>) {
@@ -73,6 +108,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
 
   async function submit() {
     if (pending.current) return;
+    const { exercises, satisfaction } = latestDraft.current;
     const sessionExercises = exercises.map(({ name, comment, sets }) => ({
       name,
       comment,
@@ -95,7 +131,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
     }
 
     await finish(
-      () => saveSession(db, workout, startedAt, sessionExercises, satisfaction, discarded?.id),
+      () => saveSession(db, workout, startedAt, sessionExercises, satisfaction, draftId.current),
       'Could not save the session. Try again.',
     );
   }
@@ -113,11 +149,12 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   }
 
   function discard() {
-    const draft = exercises.map(({ name, comment, sets }) => ({
-      name, comment, sets: sets.map(({ reps, weight }) => ({ reps, weight })),
-    }));
     return finish(
-      () => saveDiscardedSession(db, { workoutId: workout.id, startedAt, satisfaction, exercises: draft }, discarded?.id),
+      async () => {
+        if (draftId.current !== null || latestDraft.current !== initialDraft.current) {
+          await persistDraft(latestDraft.current);
+        }
+      },
       'Could not store the discarded draft. Try again.',
     );
   }
@@ -128,6 +165,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
     setBusy(true);
     setError('');
     try {
+      await writes.current;
       await write();
       await onClose();
     } catch {
@@ -224,14 +262,20 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
               accessibilityLabel={`Satisfaction ${score} out of 10`}
               accessibilityState={{ checked: satisfaction === score, disabled: busy }}
               disabled={busy}
-              onPress={() => setSatisfaction(satisfaction === score ? null : score)}
+              onPress={() => {
+                const current = latestDraft.current;
+                recordEdit({ ...current, satisfaction: current.satisfaction === score ? null : score });
+              }}
               style={[styles.ratingScore, satisfaction === score && styles.ratingSelected]}>
               <Label>{score}</Label>
             </Pressable>
           ))}
         </View>
-        {satisfaction !== null && <Button mode="text" title="Clear rating" disabled={busy} onPress={() => setSatisfaction(null)} />}
+        {satisfaction !== null && <Button mode="text" title="Clear rating" disabled={busy} onPress={() => {
+          recordEdit({ ...latestDraft.current, satisfaction: null });
+        }} />}
       </Panel>
+      {autosaveFailed && <Label>Could not save your recovery draft. Keep the app open and try another edit or save the session.</Label>}
       {error !== '' && <Label>{error}</Label>}
       <Button mode="contained" title={busy ? 'Saving…' : 'Save session'} disabled={busy} onPress={submit} />
       <Button mode="text" title="Discard session" disabled={busy} onPress={requestDiscard} />

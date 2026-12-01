@@ -17,11 +17,14 @@ export default function Manage() {
     );
   }
 
+  if (browsing) {
+    return <ExerciseBrowser onClose={() => setBrowsing(false)} />;
+  }
+
   return (
     <Screen title="Manage">
       <NavigationRow title="Make workout" onPress={() => setCreating(true)} />
       <NavigationRow title="Manage and search exercises" onPress={() => setBrowsing(true)} />
-      {browsing && <ExerciseBrowser onClose={() => setBrowsing(false)} />}
     </Screen>
   );
 }

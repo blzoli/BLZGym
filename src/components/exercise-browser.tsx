@@ -5,11 +5,13 @@ import { TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CustomExerciseForm from '@/components/custom-exercise-form';
+import ExerciseMuscleDiagram from '@/components/exercise-muscle-diagram';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import type { SavedExercise } from '@/database';
 import { getExerciseCatalog, getMuscleGroups, isBundledExercise, loadCustomExercises, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
 import { useCachedList } from '@/hooks/use-cached-list';
+import { useAndroidBack } from '@/hooks/use-android-back';
 
 type Props = { onSelect?: (name: string) => void; onClose: () => void };
 type Creation = { initialExercise: SavedExercise; variation?: boolean };
@@ -40,6 +42,8 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
     else if (expandedId !== null) setExpandedId(null);
     else onClose();
   }
+  const choosing = onSelect !== undefined;
+  useAndroidBack(!choosing, goBack);
 
   const exercises = useMemo(() => getExerciseCatalog(savedExercises), [savedExercises]);
   // Keep typing responsive while the virtualized catalog updates its results.
@@ -65,7 +69,6 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
       variation: true,
     });
   }, []);
-  const choosing = onSelect !== undefined;
   const renderItem = useCallback<ListRenderItem<ExerciseEntry>>(({ item }) => (
     <ExerciseRow
       item={item}
@@ -92,7 +95,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
     <CustomExerciseForm {...creation} choosing={choosing} onCancel={() => setCreation(null)} onSaved={finishCreating} saving={saving} />
   ) : (
     <SafeAreaView
-      edges={['top', 'left', 'right', 'bottom']}
+      edges={choosing ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.container}>
         <View style={[styles.header, !choosing && styles.catalogHeader]}>
@@ -104,7 +107,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
           ) : (
             <ScreenHeading title="Exercises" action={
               <View style={styles.titleRow}>
-                <Button mode="text" title="Close" onPress={onClose} />
+                <Button mode="text" title="Back" onPress={onClose} />
                 <TouchableRipple
                   accessibilityRole="button"
                   accessibilityLabel="Create custom exercise"
@@ -189,7 +192,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
       </View>
     </SafeAreaView>
   );
-  return <Modal animationType="slide" onRequestClose={goBack}>{content}</Modal>;
+  return choosing ? <Modal animationType="slide" onRequestClose={goBack}>{content}</Modal> : content;
 }
 
 function exerciseKey(item: ExerciseEntry) {
@@ -239,6 +242,7 @@ const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPres
           {groups.length > 0 && <Label>Muscle groups · {groups.join(', ')}</Label>}
           {item.bodyPart && <Label>Body area · {item.bodyPart}</Label>}
           {!!item.secondaryMuscles?.length && <Label>Also works · {item.secondaryMuscles.join(', ')}</Label>}
+          <ExerciseMuscleDiagram exercise={item} />
           {item.steps?.map((step, index) => (
             <Panel key={index} inset><Label>{index + 1}. {step}</Label></Panel>
           ))}
