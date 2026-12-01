@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 // Workouts are reusable templates. Sessions store their own snapshots of names and sets.
 export type Workout = { id: number; name: string };
-export type SplitWorkout = Workout & { active: number; color: string | null; forkedFromName: string | null };
+export type SplitWorkout = Workout & { active: number; color: string | null; forkedFromName: string | null; forkedFromWorkoutId: number | null };
 export type ExerciseDetails = {
   target?: string;
   equipment?: string;
@@ -178,28 +178,37 @@ export async function saveWorkout(
         !await txn.getFirstAsync('SELECT id FROM workouts WHERE id = ?', forkedFromWorkoutId)) {
       throw new Error('The original workout no longer exists.');
     }
-    const workout = await txn.runAsync(
-      'INSERT INTO workouts (name, color, forked_from_workout_id) VALUES (?, ?, ?)',
-      name, color, forkedFromWorkoutId,
-    );
-    for (const [position, exercise] of exercises.entries()) {
-      await txn.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise);
-      await txn.runAsync(
-        'INSERT INTO workout_exercises SELECT ?, ?, id FROM exercises WHERE name = ?',
-        workout.lastInsertRowId, position, exercise,
-      );
-    }
+    const workoutId = await insertWorkout(txn, name, exercises, color, forkedFromWorkoutId);
     if (forkedFromWorkoutId !== null) {
       // The fork replaces its source in the active split only after the new template is saved.
       await setWorkoutActive(txn, forkedFromWorkoutId, false);
-      await setWorkoutActive(txn, workout.lastInsertRowId, true);
+      await setWorkoutActive(txn, workoutId, true);
     }
   });
 }
 
+// Call inside a transaction when creating a workout and its exercise template.
+export async function insertWorkout(
+  db: SQLiteDatabase, name: string, exercises: string[], color: string | null, forkedFromWorkoutId: number | null,
+) {
+  const { lastInsertRowId } = await db.runAsync(
+    'INSERT INTO workouts (name, color, forked_from_workout_id) VALUES (?, ?, ?)',
+    name, color, forkedFromWorkoutId,
+  );
+  for (const [position, exercise] of exercises.entries()) {
+    await db.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise);
+    await db.runAsync(
+      'INSERT INTO workout_exercises SELECT ?, ?, id FROM exercises WHERE name = ?',
+      lastInsertRowId, position, exercise,
+    );
+  }
+  return lastInsertRowId;
+}
+
 export function getWorkouts(db: SQLiteDatabase) {
   return db.getAllAsync<SplitWorkout>(`
-    SELECT w.id, w.name, w.color, a.workout_id IS NOT NULL AS active, original.name AS forkedFromName
+    SELECT w.id, w.name, w.color, a.workout_id IS NOT NULL AS active, original.name AS forkedFromName,
+           w.forked_from_workout_id AS forkedFromWorkoutId
     FROM workouts w
     LEFT JOIN active_workouts a ON a.workout_id = w.id
     LEFT JOIN workouts original ON original.id = w.forked_from_workout_id
@@ -282,18 +291,7 @@ export async function saveSession(
       startedAt, satisfaction, workout.id,
     );
     if (!session.changes) throw new Error('The workout no longer exists.');
-    for (const [position, exercise] of exercises.entries()) {
-      const result = await txn.runAsync(
-        'INSERT INTO session_exercises (session_id, position, name, comment) VALUES (?, ?, ?, ?)',
-        session.lastInsertRowId, position, exercise.name, exercise.comment.trim() || null,
-      );
-      for (const [setPosition, { reps, weight }] of exercise.sets.entries()) {
-        await txn.runAsync(
-          'INSERT INTO session_sets (session_exercise_id, position, reps, weight) VALUES (?, ?, ?, ?)',
-          result.lastInsertRowId, setPosition, reps, weight,
-        );
-      }
-    }
+    await insertSessionExercises(txn, session.lastInsertRowId, exercises.map((exercise) => ({ ...exercise, comment: exercise.comment.trim() })));
     if (discardedId !== null) {
       const removed = await txn.runAsync(
         'DELETE FROM discarded_sessions WHERE id = ? AND workout_id = ? AND started_at = ?',
@@ -302,6 +300,21 @@ export async function saveSession(
       if (!removed.changes) throw new Error('The discarded draft no longer exists.');
     }
   });
+}
+
+export async function insertSessionExercises(db: SQLiteDatabase, sessionId: number, exercises: SessionExercise[]) {
+  for (const [position, exercise] of exercises.entries()) {
+    const result = await db.runAsync(
+      'INSERT INTO session_exercises (session_id, position, name, comment) VALUES (?, ?, ?, ?)',
+      sessionId, position, exercise.name, exercise.comment || null,
+    );
+    for (const [setPosition, { reps, weight }] of exercise.sets.entries()) {
+      await db.runAsync(
+        'INSERT INTO session_sets (session_exercise_id, position, reps, weight) VALUES (?, ?, ?, ?)',
+        result.lastInsertRowId, setPosition, reps, weight,
+      );
+    }
+  }
 }
 
 export async function saveDiscardedSession(

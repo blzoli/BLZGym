@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SegmentedButtons } from 'react-native-paper';
 
+import DataBackup from '@/components/data-backup';
 import DiscardedWorkouts from '@/components/discarded-workouts';
 import { Label, NavigationRow, Panel, Screen } from '@/components/workout-ui';
 import { getBodyDiagram, setBodyDiagram, type BodyDiagram } from '@/database';
@@ -51,6 +52,7 @@ export default function Settings() {
         {saveError && <Label>Could not save the diagram preference.</Label>}
       </Panel>
       <NavigationRow title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
+      <DataBackup />
     </Screen>
   );
 }

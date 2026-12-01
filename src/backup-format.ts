@@ -1,0 +1,161 @@
+import type { BodyWeight, SavedExercise, SessionExercise } from '@/database';
+
+export const maxBackupBytes = 10 * 1024 * 1024;
+export type BackupWorkout = {
+  id: number;
+  name: string;
+  exercises: string[];
+  active: boolean;
+  color: string | null;
+  forkedFromWorkoutId: number | null;
+};
+export type BackupSession = {
+  workoutId: number | null;
+  name: string;
+  startedAt: string;
+  satisfaction: number | null;
+  exercises: SessionExercise[];
+};
+export type Backup = {
+  format: 'zolgym-backup';
+  version: 1;
+  workouts: BackupWorkout[];
+  sessions: BackupSession[];
+  exercises: SavedExercise[];
+  bodyWeights: BodyWeight[];
+};
+
+function invalid(path: string, expected: string): never {
+  throw new Error(`${path}: ${expected}`);
+}
+
+function record(value: unknown, path: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid(path, 'expected an object');
+  return value as Record<string, unknown>;
+}
+
+function list<T>(value: unknown, path: string, read: (item: unknown, path: string) => T): T[] {
+  if (!Array.isArray(value)) invalid(path, 'expected an array');
+  return value.map((item, index) => read(item, `${path}[${index}]`));
+}
+
+function text(value: unknown, path: string, allowEmpty = false): string {
+  if (typeof value !== 'string' || value.includes('\0') || (!allowEmpty && !value.trim())) {
+    invalid(path, allowEmpty ? 'expected text' : 'expected non-empty text');
+  }
+  return value;
+}
+
+function numberInRange(value: unknown, path: string, min: number, max: number, integer = false): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isSafeInteger(value))) {
+    invalid(path, 'number is outside the supported range');
+  }
+  return value;
+}
+
+function id(value: unknown, path: string) {
+  return numberInRange(value, path, 1, Number.MAX_SAFE_INTEGER, true);
+}
+
+function day(value: unknown, path: string) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) invalid(path, 'expected YYYY-MM-DD');
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== value) invalid(path, 'invalid calendar date');
+  return value;
+}
+
+function timestamp(value: unknown, path: string) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?Z$/.test(value)) {
+    invalid(path, 'expected a UTC ISO 8601 timestamp');
+  }
+  day(value.slice(0, 10), path);
+  return new Date(value).toISOString();
+}
+
+function readWorkout(value: unknown, path: string): BackupWorkout {
+  const { id: key, name, exercises, active = false, color = null, forkedFromWorkoutId = null } = record(value, path);
+  if (typeof active !== 'boolean') invalid(`${path}.active`, 'expected a boolean');
+  if (color !== null && (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))) {
+    invalid(`${path}.color`, 'expected a six-digit hex color or null');
+  }
+  return {
+    id: id(key, `${path}.id`), name: text(name, `${path}.name`), exercises: list(exercises, `${path}.exercises`, text),
+    active, color, forkedFromWorkoutId: forkedFromWorkoutId === null ? null : id(forkedFromWorkoutId, `${path}.forkedFromWorkoutId`),
+  };
+}
+
+function readSession(value: unknown, path: string): BackupSession {
+  const { workoutId = null, name, startedAt, satisfaction = null, exercises } = record(value, path);
+  const entries = list(exercises, `${path}.exercises`, (value, path) => {
+    const { name, comment = '', sets } = record(value, path);
+    return {
+      name: text(name, `${path}.name`), comment: text(comment, `${path}.comment`, true),
+      sets: list(sets, `${path}.sets`, (value, path) => {
+        const { reps, weight = null } = record(value, path);
+        return {
+          reps: numberInRange(reps, `${path}.reps`, 0, Number.MAX_SAFE_INTEGER, true),
+          weight: weight === null ? null : numberInRange(weight, `${path}.weight`, 0, Number.MAX_VALUE),
+        };
+      }),
+    };
+  });
+  if (!entries.length) invalid(`${path}.exercises`, 'expected at least one exercise');
+  return {
+    workoutId: workoutId === null ? null : id(workoutId, `${path}.workoutId`),
+    name: text(name, `${path}.name`), startedAt: timestamp(startedAt, `${path}.startedAt`),
+    satisfaction: satisfaction === null ? null : numberInRange(satisfaction, `${path}.satisfaction`, 1, 10, true),
+    exercises: entries,
+  };
+}
+
+function readExercise(value: unknown, path: string): SavedExercise {
+  const input = record(value, path);
+  const result: SavedExercise = { name: text(input.name, `${path}.name`) };
+  for (const key of ['target', 'equipment', 'bodyPart'] as const) {
+    if (input[key] !== undefined) result[key] = text(input[key], `${path}.${key}`, true);
+  }
+  for (const key of ['muscleGroups', 'secondaryMuscles', 'steps'] as const) {
+    if (input[key] !== undefined) result[key] = list(input[key], `${path}.${key}`, text);
+  }
+  return result;
+}
+
+export function parseBackup(source: string): Backup {
+  if (source.length > maxBackupBytes) throw new Error('The backup exceeds the 10 MB import limit.');
+  let input: unknown;
+  try {
+    input = JSON.parse(source.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('The file does not contain valid JSON.');
+  }
+  const root = record(input, 'Backup');
+  if (root.format !== 'zolgym-backup' || root.version !== 1) {
+    throw new Error('Expected a ZolGym backup with format "zolgym-backup" and version 1.');
+  }
+  // Build fresh records from supported fields only. Imported values never become SQL or executable code.
+  const workouts = list(root.workouts === undefined ? [] : root.workouts, 'workouts', readWorkout);
+  const sessions = list(root.sessions === undefined ? [] : root.sessions, 'sessions', readSession);
+  const exercises = list(root.exercises === undefined ? [] : root.exercises, 'exercises', readExercise);
+  const bodyWeights = list(root.bodyWeights === undefined ? [] : root.bodyWeights, 'bodyWeights', (value, path) => {
+    const input = record(value, path);
+    return { day: day(input.day, `${path}.day`), weight: numberInRange(input.weight, `${path}.weight`, Number.MIN_VALUE, Number.MAX_VALUE) };
+  });
+  const indexed = new Map(workouts.map((workout) => [workout.id, workout]));
+  if (indexed.size !== workouts.length) throw new Error('Workout IDs must be unique within the backup.');
+  const visited = new Set<number>();
+  for (const workout of workouts) {
+    const trail = new Set<number>();
+    let key: number | null = workout.id;
+    while (key !== null && !visited.has(key)) {
+      const current = indexed.get(key);
+      if (!current || trail.has(key)) throw new Error('Workout fork references must point to a workout in the file and cannot form a cycle.');
+      trail.add(key);
+      key = current.forkedFromWorkoutId;
+    }
+    for (const key of trail) visited.add(key);
+  }
+  if (sessions.some(({ workoutId }) => workoutId !== null && !indexed.has(workoutId))) {
+    throw new Error('Session workout IDs must refer to a workout in the backup.');
+  }
+  return { format: 'zolgym-backup', version: 1, workouts, sessions, exercises, bodyWeights };
+}

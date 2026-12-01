@@ -1,0 +1,81 @@
+# ZolGym backup JSON format
+
+Import a UTF-8 `.json` or `.txt` file from **Settings → Data backup**. The file
+must contain valid JSON and stay within the 10 MB limit.
+
+## Version 1 example
+
+```json
+{
+  "format": "zolgym-backup",
+  "version": 1,
+  "workouts": [
+    {
+      "id": 1,
+      "name": "Upper body",
+      "exercises": ["Dumbbell press"],
+      "active": true,
+      "color": "#88C8F8",
+      "forkedFromWorkoutId": null
+    }
+  ],
+  "sessions": [
+    {
+      "workoutId": 1,
+      "name": "Upper body",
+      "startedAt": "2026-12-01T17:30:00.000Z",
+      "satisfaction": 8,
+      "exercises": [
+        {
+          "name": "Dumbbell press",
+          "comment": "Last set felt strong.",
+          "sets": [
+            { "reps": 10, "weight": 20 },
+            { "reps": 8, "weight": 22.5 }
+          ]
+        }
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "name": "Dumbbell press",
+      "target": "pectorals",
+      "equipment": "dumbbell",
+      "bodyPart": "chest",
+      "muscleGroups": ["Chest"],
+      "secondaryMuscles": ["triceps"],
+      "steps": ["Lower the dumbbells with control, then press them up."]
+    }
+  ],
+  "bodyWeights": [
+    { "day": "2026-12-01", "weight": 81.2 }
+  ]
+}
+```
+
+## Field rules
+
+| Section | Required fields | Optional fields and defaults |
+| --- | --- | --- |
+| Backup | `format` must be `"zolgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
+| Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. |
+| Session | A `name`, UTC `startedAt` timestamp ending in `Z`, and at least one exercise entry. | `workoutId` and `satisfaction` default to `null`. Satisfaction is a whole number from 1 to 10 when supplied. |
+| Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. |
+| Set | `reps` is a non-negative whole number. | `weight` is a non-negative number in kilograms or `null`. It defaults to `null`. |
+| Saved exercise | A `name`. | `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
+| Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a positive `weight` in kilograms. | |
+
+Workout IDs are references within the file. A non-null `workoutId` or
+`forkedFromWorkoutId` must refer to an entry in `workouts`. Fork references
+cannot form a cycle.
+
+## How import merges data
+
+- Workouts with the same exact name and ordered exercise list are reused.
+- A session without a workout ID is linked if its name and ordered exercise
+  list match a workout. Otherwise it is stored without a template link.
+- Identical sessions are skipped. Existing custom exercise details and
+  same-day bodyweights take precedence.
+- Progress photos, photo links, drafts, soreness records, and app settings
+  stay on the original device.

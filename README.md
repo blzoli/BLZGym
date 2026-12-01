@@ -33,6 +33,16 @@ npm.cmd run android -- --localhost
   choose inclusive start and end dates. **All dates** restores the full history.
 - Choose the diagram in **Settings → Body diagram**.
 
+## Data backup
+
+Use **Settings → Data backup** to share a JSON export or import a `.json` or
+`.txt` file containing JSON. Backups include workouts, completed sessions,
+saved exercises, and bodyweight. A backup can contain any subset of these
+sections. Photo links and drafts stay on the original device.
+
+See the [backup JSON format guide](docs/backup-format.md) for a copyable
+example, field rules, and import behavior.
+
 ## Attribution
 
 The offline exercise catalog includes English exercise metadata and instructions from the
