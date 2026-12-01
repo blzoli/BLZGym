@@ -15,6 +15,15 @@ npm.cmd run android -- --localhost
 
 ## Body and calendar
 
+- In **Progress → Body → Progress photos**, choose a date, then link an existing
+  photo or view linked photos newest first. Calendar day details show that
+  day's photos. Week and month details can show all photos for the relevant
+  calendar months.
+- Photo linking uses the system Photo Picker in the ZolGym Android build on
+  Android 13 or later. Run `npx expo run:android` to build it locally. Other
+  features can still run in Expo Go. ZolGym stores a read-only reference, and
+  the original stays in the gallery.
+
 - In **Progress → Body**, select a date to log bodyweight or mark muscle soreness.
 - In **Progress → Calendar**, tap a date to view workouts, bodyweight, and the
   front and back soreness diagram. Saved soreness uses the selected severity

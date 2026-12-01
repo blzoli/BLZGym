@@ -10,8 +10,8 @@ import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-co
 import { Button, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
 import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout } from '@/database';
-import { useCachedList } from '@/hooks/use-cached-list';
 import { useAndroidBack } from '@/hooks/use-android-back';
+import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
 
 // This tab owns navigation between the workout list, creation, and in-session form.
@@ -179,9 +179,9 @@ export default function SelectWorkout() {
       {loading && <Label>Loading workouts…</Label>}
       {loadError && <Label>Could not refresh saved workouts.</Label>}
       {error !== '' && <Label>{error}</Label>}
-      {!loading && !loadError && workouts.length === 0 && !editing && <Label>Tap the pencil to make your first workout.</Label>}
+      {!loading && !loadError && workouts.length === 0 && !editing && <Label>Use the manage tab to make your first workout.</Label>}
       {complete && workouts.length > 0 && visibleWorkouts.length === 0 && (
-        <Label>{section === 'active' ? 'No active workouts. Use the pencil in Archive to add one to your split.' : 'No archived workouts.'}</Label>
+        <Label>{section === 'active' ? 'No active workouts. Manage your Archive to add one to your split.' : 'No archived workouts.'}</Label>
       )}
       {editing && <Button title="Make workout" disabled={busy} onPress={() => setView({ type: 'create' })} />}
       {editing && visibleWorkouts.length > 0 && <Label>Check a workout to include it in your active split.</Label>}

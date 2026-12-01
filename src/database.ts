@@ -26,6 +26,7 @@ export type Session = {
   exercises: SessionExercise[];
 };
 export type BodyWeight = { day: string; weight: number };
+export type ProgressPhoto = { id: number; day: string; uri: string };
 export type SorenessLevel = 1 | 2 | 3;
 export type MuscleSoreness = { day: string; muscle: string; level: SorenessLevel };
 export type BodyDiagram = 'male' | 'female';
@@ -82,6 +83,12 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     CREATE TABLE IF NOT EXISTS body_weights (
       day TEXT PRIMARY KEY NOT NULL,
       weight REAL NOT NULL CHECK (weight > 0)
+    );
+    CREATE TABLE IF NOT EXISTS progress_photos (
+      id INTEGER PRIMARY KEY,
+      day TEXT NOT NULL,
+      uri TEXT NOT NULL,
+      UNIQUE (day, uri)
     );
     CREATE TABLE IF NOT EXISTS muscle_soreness (
       day TEXT NOT NULL,
@@ -335,6 +342,18 @@ export async function getDiscardedSessions(db: SQLiteDatabase): Promise<Discarde
 
 export function getBodyWeights(db: SQLiteDatabase) {
   return db.getAllAsync<BodyWeight>('SELECT day, weight FROM body_weights ORDER BY day');
+}
+
+export function getProgressPhotos(db: SQLiteDatabase) {
+  return db.getAllAsync<ProgressPhoto>('SELECT id, day, uri FROM progress_photos ORDER BY day DESC, id DESC');
+}
+
+export async function saveProgressPhoto(db: SQLiteDatabase, day: string, uri: string, id?: number) {
+  if (id !== undefined) {
+    await db.runAsync('UPDATE progress_photos SET uri = ? WHERE id = ?', uri, id);
+    return;
+  }
+  await db.runAsync('INSERT INTO progress_photos (day, uri) VALUES (?, ?) ON CONFLICT(day, uri) DO NOTHING', day, uri);
 }
 
 export function getMuscleSoreness(db: SQLiteDatabase) {

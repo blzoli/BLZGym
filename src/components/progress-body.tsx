@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 
 import BodySoreness from '@/components/body-soreness';
+import ProgressPhotos from '@/components/progress-photos';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { getBodyWeights, saveBodyWeight, type BodyWeight } from '@/database';
@@ -87,6 +88,7 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
         {weightError !== '' && <Label>{weightError}</Label>}
         <Button mode="contained" title={saving ? 'Saving…' : 'Save bodyweight'} onPress={submitWeight} disabled={saving} />
       </Panel>
+      <ProgressPhotos day={selectedDay} />
       <BodySoreness key={selectedDay} date={date} />
     </>
   );

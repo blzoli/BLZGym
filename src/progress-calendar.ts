@@ -75,22 +75,22 @@ export function summarizeSessions(sessions: SessionRecord[]): SessionSummary {
   };
 }
 
-export function groupSessionPeriods(sessions: SessionRecord[], period: SummaryPeriod) {
+export function groupSessionPeriods(sessions: SessionRecord[], period: SummaryPeriod, photoDays: readonly string[] = []) {
   const groups = new Map<string, { start: Date; end: Date; sessions: SessionRecord[] }>();
-  for (const session of sessions) {
-    const date = new Date(session.startedAt);
+  function groupFor(date: Date) {
     const start = period === 'week'
       ? moveDays(date, -weekdayIndex(date))
       : new Date(date.getFullYear(), date.getMonth(), 1, 12);
     const key = dayKey(start);
-    const group = groups.get(key);
-    if (group) {
-      group.sessions.push(session);
-    } else {
-      const end = period === 'week' ? moveDays(start, 6) : new Date(date.getFullYear(), date.getMonth() + 1, 0, 12);
-      groups.set(key, { start, end, sessions: [session] });
-    }
+    const existing = groups.get(key);
+    if (existing) return existing;
+    const end = period === 'week' ? moveDays(start, 6) : new Date(date.getFullYear(), date.getMonth() + 1, 0, 12);
+    const group = { start, end, sessions: [] as SessionRecord[] };
+    groups.set(key, group);
+    return group;
   }
+  for (const session of sessions) groupFor(new Date(session.startedAt)).sessions.push(session);
+  for (const day of photoDays) groupFor(new Date(`${day}T12:00:00`));
   return [...groups.values()]
     .sort((a, b) => b.start.getTime() - a.start.getTime())
     .map((group) => ({ ...group, summary: summarizeSessions(group.sessions) }));

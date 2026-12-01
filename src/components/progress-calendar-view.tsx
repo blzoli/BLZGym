@@ -5,11 +5,12 @@ import { SegmentedButtons, Text } from 'react-native-paper';
 import { labelForSlug } from 'react-native-body-parts-anatomy';
 
 import BodyweightChart from '@/components/bodyweight-chart';
+import { ProgressPhotoList } from '@/components/progress-photos';
 import SessionDetails, { TrendMarker } from '@/components/session-details';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import { getBodyWeights, getSessions } from '@/database';
+import { getBodyWeights, getProgressPhotos, getSessions, type ProgressPhoto } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { emptySuggestions, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
 import { dayKey, describeRecordedWeight, groupSessionPeriods, groupSessionsByDay, monthCalendarDays, moveMonth, summarizeSessions, type CalendarView, type SummaryPeriod } from '@/progress-calendar';
@@ -18,15 +19,16 @@ import { getSessionRecords, ratingColor, trendMarkers, type SessionRecord, type 
 const calendarPreviews = new WeakMap<SQLiteDatabase, Awaited<ReturnType<typeof loadCalendar>>>();
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const emptySessions: SessionRecord[] = [];
+const emptyPhotos: ProgressPhoto[] = [];
 const trendTypes = Object.keys(trendMarkers) as SessionTrend[];
 const periodsPerPage = 6;
 
 async function loadCalendar(db: SQLiteDatabase) {
   // A cached calendar needs every session to keep day and period totals accurate.
-  const [sessions, weights, soreness] = await Promise.all([
-    getSessions(db), getBodyWeights(db), loadSorenessData(db),
+  const [sessions, weights, soreness, photos] = await Promise.all([
+    getSessions(db), getBodyWeights(db), loadSorenessData(db), getProgressPhotos(db),
   ]);
-  return [{ sessions: getSessionRecords(sessions), weights, ...soreness }];
+  return [{ sessions: getSessionRecords(sessions), weights, photos, ...soreness }];
 }
 
 export default function ProgressCalendar({ date, onDateChange, view, onViewChange }: {
@@ -38,8 +40,10 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   const { items, loading, error } = useCachedList(loadCalendar, calendarPreviews);
   const snapshot = items[0];
   const sessions = snapshot?.sessions ?? emptySessions;
+  const photos = snapshot?.photos ?? emptyPhotos;
+  const photoDays = useMemo(() => new Set(photos.map(({ day }) => day)), [photos]);
   const sessionsByDay = useMemo(() => groupSessionsByDay(sessions), [sessions]);
-  const periods = useMemo(() => view === 'day' ? [] : groupSessionPeriods(sessions, view), [sessions, view]);
+  const periods = useMemo(() => view === 'day' ? [] : groupSessionPeriods(sessions, view, [...photoDays]), [sessions, view, photoDays]);
   const [pages, setPages] = useState<Record<SummaryPeriod, number>>({ week: 0, month: 0 });
   const lastPage = Math.max(0, Math.ceil(periods.length / periodsPerPage) - 1);
   const page = view === 'day' ? 0 : Math.min(pages[view], lastPage);
@@ -47,13 +51,17 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   const pageEnd = Math.min(pageStart + periodsPerPage, periods.length);
   const visiblePeriods = periods.slice(pageStart, pageEnd);
   const [sessionId, setSessionId] = useState<number | null>(null);
+  const [showPeriodPhotos, setShowPeriodPhotos] = useState(false);
   const [openGroup, setOpenGroup] = useState<{ period: CalendarView; key: string } | null>(null);
   const selectedDay = dayKey(date);
   const days = monthCalendarDays(date);
   const daySessions = sessionsByDay.get(selectedDay) ?? emptySessions;
-  const openSessions = (openGroup?.period === 'day'
-    ? sessionsByDay.get(openGroup.key)
-    : periods.find(({ start }) => dayKey(start) === openGroup?.key)?.sessions) ?? emptySessions;
+  const openPeriod = openGroup?.period !== 'day'
+    ? periods.find(({ start }) => dayKey(start) === openGroup?.key)
+    : undefined;
+  const openSessions = (openGroup?.period === 'day' ? sessionsByDay.get(openGroup.key) : openPeriod?.sessions) ?? emptySessions;
+  const firstMonth = openPeriod && dayKey(openPeriod.start).slice(0, 7);
+  const lastMonth = openPeriod && dayKey(openPeriod.end).slice(0, 7);
   const selectedSession = openSessions.length === 1 ? openSessions[0] : openSessions.find((session) => session.id === sessionId);
   const detailDay = openGroup?.period === 'day' ? openGroup.key
     : selectedSession ? dayKey(new Date(selectedSession.startedAt)) : null;
@@ -62,6 +70,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   function selectDay(day: Date, showDetails = false) {
     onDateChange(day);
     setSessionId(null);
+    setShowPeriodPhotos(false);
     setOpenGroup(showDetails ? { period: 'day', key: dayKey(day) } : null);
   }
 
@@ -111,6 +120,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
                   accessibilityLabel={[
                     day.toLocaleDateString(undefined, { dateStyle: 'full' }),
                     `${summary.count} ${summary.count === 1 ? 'workout' : 'workouts'}`,
+                    photoDays.has(key) ? 'Progress photos' : '',
                     summary.rating === null ? '' : `average satisfaction ${formatRating(summary.rating)} out of 10`,
                     trends.join(', '),
                   ].filter(Boolean).join(', ')}
@@ -121,6 +131,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
                     key === selectedDay && styles.selectedDay,
                   ]}>
                   <Text variant="labelLarge">{day.getDate()}</Text>
+                  {photoDays.has(key) && <Text variant="labelSmall" style={{ color: workoutAccent }}>●</Text>}
                   {summary.count > 0 && (
                     <Text variant="labelSmall" style={{ color: rating ?? colors.textSecondary, fontWeight: '700' }}>
                       {summary.rating === null ? `${summary.count}x` : formatRating(summary.rating)}
@@ -177,7 +188,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
           <Pressable
             accessibilityRole="button"
             style={styles.summaryCard}
-            onPress={() => { setSessionId(null); setOpenGroup({ period: view, key: dayKey(start) }); }}>
+            onPress={() => { setSessionId(null); setShowPeriodPhotos(false); setOpenGroup({ period: view, key: dayKey(start) }); }}>
             <Label heading>{view === 'month' ? monthLabel(start) : weekLabel(start, end)}</Label>
             <Label>{summary.count} {summary.count === 1 ? 'workout' : 'workouts'}</Label>
             <Text style={{ color: ratingColor(summary.rating) ?? colors.textSecondary }}>
@@ -198,13 +209,14 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
         <Button title={daySessions.length === 1 ? 'View workout' : 'View workouts'} onPress={() => selectDay(date, true)} />
       )}
       {snapshot && <BodyweightChart weights={snapshot.weights} />}
-      {openGroup && (openGroup.period === 'day' || openSessions.length > 0) && (
+      {openGroup && (
         <Modal animationType="slide" onRequestClose={() => {
-          if (openSessions.length > 1 && selectedSession) setSessionId(null);
+          if (showPeriodPhotos) setShowPeriodPhotos(false);
+          else if (openSessions.length > 1 && selectedSession) setSessionId(null);
           else setOpenGroup(null);
         }}>
           <Screen
-            title={selectedSession?.name ?? (openSessions.length ? 'Select workout' : 'Day details')}
+            title={selectedSession?.name ?? (openSessions.length ? 'Select workout' : openPeriod ? 'Period details' : 'Day details')}
             headerAction={<Button mode="text" title="Close" onPress={() => setOpenGroup(null)} />}>
             {openSessions.length > 1 && selectedSession && (
               <Button mode="text" title="Back to workouts" onPress={() => setSessionId(null)} />
@@ -232,8 +244,26 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
                 {session.trend && <TrendMarker trend={session.trend} />}
               </Pressable>
             ))}
-            {detailDay && snapshot && (
-              <DayMeasurements key={detailDay} day={detailDay} snapshot={snapshot} />
+            {detailDay && snapshot && <DayMeasurements key={detailDay} day={detailDay} snapshot={snapshot} />}
+            {openGroup.period === 'day' && photoDays.has(openGroup.key) && (
+              <Panel>
+                <Label heading>Progress photos</Label>
+                <ProgressPhotoList photos={photos.filter(({ day }) => day === openGroup.key)} />
+              </Panel>
+            )}
+            {firstMonth && lastMonth && (
+              <>
+                <Button
+                  title={showPeriodPhotos ? 'Hide progress photos' : firstMonth === lastMonth ? 'View photos for this month' : 'View photos for both months'}
+                  onPress={() => setShowPeriodPhotos(!showPeriodPhotos)}
+                />
+                {showPeriodPhotos && (
+                  <ProgressPhotoList photos={photos.filter(({ day }) => {
+                    const month = day.slice(0, 7);
+                    return month >= firstMonth && month <= lastMonth;
+                  })} />
+                )}
+              </>
             )}
           </Screen>
         </Modal>
