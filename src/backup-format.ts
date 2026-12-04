@@ -1,11 +1,14 @@
-import type { BodyWeight, FormRating, SavedExercise, SessionExercise } from '@/database';
+import type { BodyWeight, FormRating, SavedExercise, SessionExercise, WorkoutRecommendations } from '@/database';
 
 export const maxBackupBytes = 10 * 1024 * 1024;
+export const backupFormat = 'blzgym-backup';
+const legacyBackupFormat = 'zolgym-backup';
 export type BackupWorkout = {
   id: number;
   name: string;
   exercises: string[];
   doubleWeightPositions?: number[];
+  recommendations?: (WorkoutRecommendations | null)[];
   active: boolean;
   color: string | null;
   forkedFromWorkoutId: number | null;
@@ -18,7 +21,7 @@ export type BackupSession = {
   exercises: SessionExercise[];
 };
 export type Backup = {
-  format: 'zolgym-backup';
+  format: typeof backupFormat;
   version: 1;
   workouts: BackupWorkout[];
   sessions: BackupSession[];
@@ -74,16 +77,26 @@ function timestamp(value: unknown, path: string) {
 }
 
 function readWorkout(value: unknown, path: string): BackupWorkout {
-  const { id: key, name, exercises, active = false, color = null, forkedFromWorkoutId = null, doubleWeightPositions = [] } = record(value, path);
+  const { id: key, name, exercises, active = false, color = null, forkedFromWorkoutId = null, doubleWeightPositions = [], recommendations } = record(value, path);
   if (typeof active !== 'boolean') invalid(`${path}.active`, 'expected a boolean');
   if (color !== null && (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))) {
     invalid(`${path}.color`, 'expected a six-digit hex color or null');
   }
   const names = list(exercises, `${path}.exercises`, text);
   const positions = list(doubleWeightPositions, `${path}.doubleWeightPositions`, (value, path) => numberInRange(value, path, 0, names.length - 1, true));
+  const notes = recommendations === undefined ? undefined : list(recommendations, `${path}.recommendations`, (value, path) => {
+    if (value === null) return null;
+    const { recommendedSets, recommendedReps } = record(value, path);
+    return {
+      recommendedSets: recommendedSets === undefined ? undefined : text(recommendedSets, `${path}.recommendedSets`, true),
+      recommendedReps: recommendedReps === undefined ? undefined : text(recommendedReps, `${path}.recommendedReps`, true),
+    };
+  });
+  if (notes && notes.length !== names.length) invalid(`${path}.recommendations`, 'expected one entry per exercise');
   return {
     id: id(key, `${path}.id`), name: text(name, `${path}.name`), exercises: names,
     doubleWeightPositions: [...new Set(positions)].sort((a, b) => a - b),
+    recommendations: notes,
     active, color, forkedFromWorkoutId: forkedFromWorkoutId === null ? null : id(forkedFromWorkoutId, `${path}.forkedFromWorkoutId`),
   };
 }
@@ -135,8 +148,8 @@ export function parseBackup(source: string): Backup {
     throw new Error('The file does not contain valid JSON.');
   }
   const root = record(input, 'Backup');
-  if (root.format !== 'zolgym-backup' || root.version !== 1) {
-    throw new Error('Expected a ZolGym backup with format "zolgym-backup" and version 1.');
+  if ((root.format !== backupFormat && root.format !== legacyBackupFormat) || root.version !== 1) {
+    throw new Error(`Expected a BLZGym version 1 backup with format "${backupFormat}".`);
   }
   // Build fresh records from supported fields only. Imported values never become SQL or executable code.
   const workouts = list(root.workouts === undefined ? [] : root.workouts, 'workouts', readWorkout);
@@ -163,5 +176,5 @@ export function parseBackup(source: string): Backup {
   if (sessions.some(({ workoutId }) => workoutId !== null && !indexed.has(workoutId))) {
     throw new Error('Session workout IDs must refer to a workout in the backup.');
   }
-  return { format: 'zolgym-backup', version: 1, workouts, sessions, exercises, bodyWeights };
+  return { format: backupFormat, version: 1, workouts, sessions, exercises, bodyWeights };
 }

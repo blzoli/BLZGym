@@ -1,13 +1,14 @@
-# ZolGym backup JSON format
+# BLZGym backup JSON format
 
 Import a UTF-8 `.json` or `.txt` file from **Settings → Data backup**. The file
 must contain valid JSON and stay within the 10 MB limit.
+Backups exported before the app was renamed can still be imported.
 
 ## Version 1 example
 
 ```json
 {
-  "format": "zolgym-backup",
+  "format": "blzgym-backup",
   "version": 1,
   "workouts": [
     {
@@ -15,6 +16,7 @@ must contain valid JSON and stay within the 10 MB limit.
       "name": "Upper body",
       "exercises": ["Dumbbell press"],
       "doubleWeightPositions": [0],
+      "recommendations": [{ "recommendedSets": "3 working sets", "recommendedReps": "8–12 reps" }],
       "active": true,
       "color": "#88C8F8",
       "forkedFromWorkoutId": null
@@ -60,7 +62,7 @@ must contain valid JSON and stay within the 10 MB limit.
 
 | Section | Required fields | Optional fields and defaults |
 | --- | --- | --- |
-| Backup | `format` must be `"zolgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
+| Backup | `format` must be `"blzgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
 | Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. `doubleWeightPositions` lists zero-based exercise positions and defaults to an empty array. |
 | Session | A `name`, UTC `startedAt` timestamp ending in `Z`, and at least one exercise entry. | `workoutId` and `satisfaction` default to `null`. Satisfaction is a whole number from 1 to 10 when supplied. |
 | Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. |
@@ -71,6 +73,10 @@ must contain valid JSON and stay within the 10 MB limit.
 Workout IDs are references within the file. A non-null `workoutId` or
 `forkedFromWorkoutId` must refer to an entry in `workouts`. Fork references
 cannot form a cycle.
+
+A workout can include a `recommendations` array with one entry per exercise,
+in the same order. Each entry is `null` or an object with optional
+`recommendedSets` and `recommendedReps` strings.
 
 ## How import merges data
 

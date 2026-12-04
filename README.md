@@ -1,6 +1,6 @@
-# ZolGym
+# BLZGym
 
-ZolGym is an Expo app for logging workouts and tracking gym progress. Workout
+BLZGym is an Expo app for logging workouts and tracking gym progress. Workout
 templates, session history, bodyweight, and muscle soreness are stored on-device
 with Expo SQLite.
 
@@ -19,9 +19,9 @@ npm.cmd run android -- --localhost
   photo or view linked photos newest first. Calendar day details show that
   day's photos. Week and month details can show all photos for the relevant
   calendar months.
-- Photo linking uses the system Photo Picker in the ZolGym Android build on
+- Photo linking uses the system Photo Picker in the BLZGym Android build on
   Android 13 or later. Run `npx expo run:android` to build it locally. Other
-  features can still run in Expo Go. ZolGym stores a read-only reference, and
+  features can still run in Expo Go. BLZGym stores a read-only reference, and
   the original stays in the gallery.
 
 - In **Progress → Body**, select a date to log bodyweight or mark muscle soreness.
@@ -29,8 +29,8 @@ npm.cmd run android -- --localhost
   front and back soreness diagram. Saved soreness uses the selected severity
   colors. If no soreness was logged, blue highlights show an estimate based on
   recent workouts.
-- In the calendar's **Bodyweight history** chart, use **Select date range** to
-  choose inclusive start and end dates. **All dates** restores the full history.
+- The calendar's **Bodyweight history** chart opens to the last three months.
+  Use **Select date range** for custom dates or **All dates** for the full history.
 - Choose the diagram in **Settings → Body diagram**.
 
 ## Data backup

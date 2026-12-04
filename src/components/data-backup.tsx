@@ -36,7 +36,7 @@ export default function DataBackup() {
       return;
     }
     const backup = await exportBackup(db);
-    const file = new File(Paths.cache, `zolgym-backup-${Date.now()}.json`);
+    const file = new File(Paths.cache, `blzgym-backup-${Date.now()}.json`);
     file.create();
     file.write(JSON.stringify(backup, null, 2));
     if (file.size > maxBackupBytes) {
@@ -44,7 +44,7 @@ export default function DataBackup() {
       setMessage('The backup exceeds the 10 MB limit.');
       return;
     }
-    await shareAsync(file.uri, { dialogTitle: 'Share ZolGym backup', mimeType: 'application/json', UTI: 'public.json' });
+    await shareAsync(file.uri, { dialogTitle: 'Share BLZGym backup', mimeType: 'application/json', UTI: 'public.json' });
   }
 
   async function pickBackup() {
@@ -71,7 +71,13 @@ export default function DataBackup() {
       return;
     }
     const added = await importBackup(db, backup);
-    setMessage(`Imported ${added.workouts} workouts, ${added.sessions} sessions, ${added.exercises} exercise entries, and ${added.bodyWeights} bodyweight entries.`);
+    if (Object.values(added).some((count) => count > 0)) {
+      setMessage(`${asset.name}: imported ${added.workouts} workouts, ${added.sessions} sessions, ${added.exercises} exercise entries, and ${added.bodyWeights} bodyweight entries.`);
+    } else if (backup.workouts.length || backup.sessions.length || backup.exercises.length || backup.bodyWeights.length) {
+      setMessage(`${asset.name}: no new entries. The file contains ${backup.sessions.length} sessions. Matching records were skipped and existing data was kept.`);
+    } else {
+      setMessage(`${asset.name}: this backup is empty.`);
+    }
   }
 
   return (

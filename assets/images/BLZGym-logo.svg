@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 457 128" role="img" aria-labelledby="title">
+<title id="title">BLZGym</title>
+<rect width="128" height="128" rx="26" fill="#000"/>
+<path fill="#fff" d="M25 42h10v44H25zM40 32h12v64H40zM76 32h12v64H76zM93 42h10v44H93zM55 60h18v8H55z"/>
+<g transform="translate(149 37)" fill="#000">
+<path fill-rule="evenodd" d="M0 0h24c11 0 17 6 17 14 0 6-3 10-7 12 6 2 10 7 10 14 0 9-7 15-19 15H0zm12 10v12h10c5 0 7-2 7-6s-2-6-7-6zm0 22v13h11c6 0 9-2 9-7 0-4-3-6-9-6z"/>
+<path d="M51 0h12v44h24v11H51zM93 0h42v9l-26 35h26v11H92v-9l26-35H93z"/>
+<path d="M188 9l-8 8c-4-5-8-7-14-7-10 0-17 7-17 18s7 18 17 18c5 0 9-1 12-4v-8h-13V24h24v23c-6 6-14 9-23 9-17 0-29-12-29-28S149 0 166 0c9 0 17 3 22 9zM194 15h12l10 26 9-26h12l-18 44c-4 9-8 13-16 13-3 0-6-1-8-2l3-9c2 1 3 1 5 1 3 0 5-2 7-7zM241 15h11v5c3-4 7-6 12-6 6 0 10 2 13 7 4-5 9-7 15-7 10 0 16 6 16 17v24h-11V33c0-6-3-9-8-9s-8 4-8 10v21h-12V33c0-6-3-9-8-9s-8 4-8 10v21h-12z"/>
+</g>
+</svg>

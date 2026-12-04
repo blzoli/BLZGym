@@ -11,10 +11,7 @@ import { useAndroidBack } from '@/hooks/use-android-back';
 import type { getPreviousExercises } from '@/session-progress';
 
 type DraftSet = DraftExerciseInput['sets'][number] & { id: number };
-type DraftExercise = {
-  name: string;
-  comment: string;
-  doubleWeight?: boolean;
+type DraftExercise = Omit<DraftExerciseInput, 'sets'> & {
   sets: DraftSet[];
   latest?: SessionExercise;
   sameWorkout?: SessionExercise;
@@ -38,13 +35,12 @@ export default function SessionForm({ workout, template = [], startedAt, previou
   const [error, setError] = useState('');
   const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [draft, setDraft] = useState(() => {
-    const initial: DraftExerciseInput[] = discarded?.exercises ?? template.map(({ name, doubleWeight }) => ({
-      name, doubleWeight, comment: '', sets: [{ reps: '', weight: null }],
+    const initial: DraftExerciseInput[] = discarded?.exercises ?? template.map((exercise) => ({
+      ...exercise, comment: '', sets: [{ reps: '', weight: null }],
     }));
-    const exercises: DraftExercise[] = initial.map(({ name, comment, sets, doubleWeight }) => ({
+    const exercises: DraftExercise[] = initial.map(({ name, sets, ...details }) => ({
+      ...details,
       name,
-      comment,
-      doubleWeight,
       sets: sets.map((set, id) => ({ ...set, id })),
       latest: previous.latest.get(name),
       sameWorkout: previous.sameWorkout.get(name),
@@ -60,8 +56,9 @@ export default function SessionForm({ workout, template = [], startedAt, previou
   async function persistDraft({ exercises, satisfaction }: typeof draft) {
     draftId.current = await saveDiscardedSession(db, {
       workoutId: workout.id, startedAt, satisfaction,
-      exercises: exercises.map(({ name, comment, sets, doubleWeight }) => ({
-        name, comment, doubleWeight, sets: sets.map(({ reps, weight, form }) => ({ reps, weight, form })),
+      exercises: exercises.map(({ name, comment, sets, doubleWeight, recommendedSets, recommendedReps }) => ({
+        name, comment, doubleWeight, recommendedSets, recommendedReps,
+        sets: sets.map(({ reps, weight, form }) => ({ reps, weight, form })),
       })),
     }, draftId.current);
   }
@@ -189,6 +186,8 @@ export default function SessionForm({ workout, template = [], startedAt, previou
       {exercises.map((exercise, index) => (
         <Panel key={index}>
           <ExerciseLabel name={exercise.name} heading />
+          {exercise.recommendedSets && <Label>Recommended sets · {exercise.recommendedSets}</Label>}
+          {exercise.recommendedReps && <Label>Recommended reps · {exercise.recommendedReps}</Label>}
           <PreviousResult
             title="Last session (this workout)"
             previous={exercise.sameWorkout}

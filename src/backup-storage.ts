@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { Backup, BackupSession, BackupWorkout } from '@/backup-format';
+import { backupFormat, type Backup, type BackupSession, type BackupWorkout } from '@/backup-format';
 import { getBodyWeights, getSavedExercises, getSessions, getWorkoutExercises, getWorkouts, insertSessionExercises, insertWorkout, setWorkoutActive } from '@/database';
 
 async function loadWorkouts(db: SQLiteDatabase): Promise<BackupWorkout[]> {
@@ -11,6 +11,8 @@ async function loadWorkouts(db: SQLiteDatabase): Promise<BackupWorkout[]> {
       id, name, active: Boolean(active), color, forkedFromWorkoutId,
       exercises: template.map(({ name }) => name),
       doubleWeightPositions: template.flatMap(({ doubleWeight }, position) => doubleWeight ? [position] : []),
+      recommendations: template.map(({ recommendedSets, recommendedReps }) =>
+        recommendedSets || recommendedReps ? { recommendedSets, recommendedReps } : null),
     };
   }));
 }
@@ -24,7 +26,7 @@ export async function exportBackup(db: SQLiteDatabase) {
     const sessions = history.map(({ workoutId, name, startedAt, satisfaction, exercises }) => ({
       workoutId, name, startedAt, satisfaction, exercises,
     }));
-    backup = { format: 'zolgym-backup', version: 1, workouts, sessions, exercises, bodyWeights };
+    backup = { format: backupFormat, version: 1, workouts, sessions, exercises, bodyWeights };
   });
   return backup;
 }
@@ -64,7 +66,9 @@ export async function importBackup(db: SQLiteDatabase, backup: Backup) {
       const match = matches?.[position] ?? matches?.[0];
       matchedCounts.set(key, position + 1);
       const positions = new Set(workout.doubleWeightPositions);
-      const template = workout.exercises.map((name, position) => ({ name, doubleWeight: positions.has(position) }));
+      const template = workout.exercises.map((name, position) => ({
+        ...workout.recommendations?.[position], name, doubleWeight: positions.has(position),
+      }));
       const id = match ?? await insertWorkout(txn, workout.name, template, workout.color, null);
       mapped.set(workout.id, id);
       if (match === undefined) newWorkouts.push(workout);

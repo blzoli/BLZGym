@@ -4,12 +4,13 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Dialog, Portal, SegmentedButtons, Text, TouchableRipple } from 'react-native-paper';
 
+import EditWorkout from '@/components/edit-workout';
 import MakeWorkout from '@/components/make-workout';
 import SessionForm from '@/components/session-form';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
-import { Button, Field, Label, Panel, Screen } from '@/components/workout-ui';
+import { Button, ExerciseLabel, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
-import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
+import { getSessions, getWorkoutExercises, getWorkouts, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
@@ -18,6 +19,8 @@ import { getPreviousExercises } from '@/session-progress';
 type WorkoutView =
   | { type: 'list' | 'create' }
   | { type: 'fork'; workout: SplitWorkout; template: WorkoutExercise[] }
+  | { type: 'preview'; workout: SplitWorkout; template: WorkoutExercise[] }
+  | { type: 'edit'; workout: SplitWorkout }
   | { type: 'session'; workout: SplitWorkout; template: WorkoutExercise[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
 
 const workoutPreviews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
@@ -30,20 +33,23 @@ export default function SelectWorkout() {
   const [section, setSection] = useState('active');
   const [editing, setEditing] = useState(false);
   const [colorWorkout, setColorWorkout] = useState<SplitWorkout | null>(null);
-  const [renameDraft, setRenameDraft] = useState<{ id: number; name: string } | null>(null);
-  const [renameError, setRenameError] = useState('');
   const [view, setView] = useState<WorkoutView>({ type: 'list' });
   const [error, setError] = useState('');
   const visibleWorkouts = workouts.filter((workout) => Boolean(workout.active) === (section === 'active'));
 
   // Workouts is the root tab. Consume Back even when there is no menu left to close.
-  useAndroidBack(view.type === 'list', () => {
+  useAndroidBack(view.type === 'list' || view.type === 'preview', () => {
     if (pending.current) return;
-    if (colorWorkout) setColorWorkout(null);
-    else if (renameDraft) setRenameDraft(null);
+    if (view.type === 'preview') closeWorkoutDetails();
+    else if (colorWorkout) setColorWorkout(null);
     else if (editing) setEditing(false);
     else if (section === 'archive') setSection('active');
   });
+
+  function closeWorkoutDetails() {
+    setError('');
+    setView({ type: 'list' });
+  }
 
   async function finishCreating() {
     setError('');
@@ -53,15 +59,15 @@ export default function SelectWorkout() {
     setView({ type: 'list' });
   }
 
-  async function openWorkout(workout: SplitWorkout, mode: 'session' | 'fork') {
+  async function openWorkout(workout: SplitWorkout, mode: 'session' | 'fork' | 'preview') {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try {
       const templateRequest = getWorkoutExercises(db, workout.id);
-      if (mode === 'fork') {
-        setView({ type: 'fork', workout, template: await templateRequest });
+      if (mode !== 'session') {
+        setView({ type: mode, workout, template: await templateRequest });
         return;
       }
       const [template, history] = await Promise.all([templateRequest, getSessions(db)]);
@@ -108,30 +114,30 @@ export default function SelectWorkout() {
     }
   }
 
-  async function submitRename() {
-    if (!renameDraft || pending.current) return;
-    const name = renameDraft.name.trim();
-    if (!name) {
-      setRenameError('Enter a workout name.');
-      return;
-    }
-    pending.current = true;
-    setBusy(true);
-    setRenameError('');
-    try {
-      await renameWorkout(db, renameDraft.id, name);
-      await refreshWorkouts();
-      setRenameDraft(null);
-    } catch {
-      setRenameError('Could not rename the workout. Try again.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  }
-
   if (view.type === 'session') {
     return <SessionForm {...view} onClose={() => setView({ type: 'list' })} />;
+  }
+
+  if (view.type === 'edit') {
+    return (
+      <EditWorkout
+        workout={view.workout}
+        onClose={closeWorkoutDetails}
+        onSaved={async () => { await refreshWorkouts(); closeWorkoutDetails(); }}
+      />
+    );
+  }
+
+  if (view.type === 'preview') {
+    return (
+      <Screen title={view.workout.name}
+        headerAction={<Button mode="text" title="Back" onPress={closeWorkoutDetails} />}>
+        {view.template.length === 0 && <Label>No exercises in this workout.</Label>}
+        {view.template.map(({ name }, position) => (
+          <Panel key={position}><ExerciseLabel name={name} /></Panel>
+        ))}
+      </Screen>
+    );
   }
 
   if (view.type === 'create' || view.type === 'fork') {
@@ -191,15 +197,11 @@ export default function SelectWorkout() {
             <Panel flush style={styles.workoutTile} borderColor={workout.active ? workoutAccent : 'transparent'}>
               <TouchableRipple
                 accessibilityRole="button"
-                accessibilityLabel={`${editing ? 'Rename' : 'Start'} ${workout.name}`}
+                accessibilityLabel={`${editing ? 'Edit' : section === 'active' ? 'Start' : 'View'} ${workout.name}`}
                 disabled={busy}
                 onPress={() => {
-                  if (editing) {
-                    setRenameError('');
-                    setRenameDraft({ id: workout.id, name: workout.name });
-                  } else {
-                    void openWorkout(workout, 'session');
-                  }
+                  if (editing) setView({ type: 'edit', workout });
+                  else void openWorkout(workout, section === 'active' ? 'session' : 'preview');
                 }}
                 style={[styles.workoutAction, editing && styles.editingAction]}>
                 <Text variant="titleMedium" style={styles.workoutName} numberOfLines={editing ? 2 : 3}>{workout.name}</Text>
@@ -256,27 +258,6 @@ export default function SelectWorkout() {
             </Dialog.Content>
             <Dialog.Actions>
               <Button mode="text" title="Cancel" disabled={busy} onPress={() => setColorWorkout(null)} />
-            </Dialog.Actions>
-          </Dialog>
-        </Portal>
-      )}
-      {renameDraft && (
-        <Portal>
-          <Dialog visible onDismiss={() => setRenameDraft(null)} dismissable={!busy} dismissableBackButton={!busy}>
-            <Dialog.Title>Rename workout</Dialog.Title>
-            <Dialog.Content>
-              <Field
-                accessibilityLabel="Workout name"
-                value={renameDraft.name}
-                editable={!busy}
-                onChangeText={(name) => setRenameDraft((current) => current && { ...current, name })}
-                onSubmitEditing={submitRename}
-              />
-              {renameError !== '' && <Label>{renameError}</Label>}
-            </Dialog.Content>
-            <Dialog.Actions>
-              <Button mode="text" title="Cancel" disabled={busy} onPress={() => setRenameDraft(null)} />
-              <Button mode="contained" title="Save name" disabled={busy} onPress={submitRename} />
             </Dialog.Actions>
           </Dialog>
         </Portal>

@@ -6,6 +6,7 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import type { BodyWeight } from '@/database';
+import { dayKey } from '@/progress-calendar';
 
 const height = 180;
 const left = 58;
@@ -17,6 +18,14 @@ const pointTargetSize = 28;
 
 type DateRange = { from: string; to: string };
 
+function recentRange(today = new Date()): DateRange {
+  const year = today.getFullYear();
+  const month = today.getMonth() - 3;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const start = new Date(year, month, Math.min(today.getDate(), lastDay));
+  return { from: dayKey(start), to: dayKey(today) };
+}
+
 function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
@@ -25,7 +34,7 @@ function isDate(value: string) {
 
 export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) {
   const [width, setWidth] = useState(0);
-  const [range, setRange] = useState<DateRange | null>(null);
+  const [range, setRange] = useState<DateRange | null>(() => recentRange());
   const [draft, setDraft] = useState<DateRange | null>(null);
   const [error, setError] = useState('');
   const first = weights[0];

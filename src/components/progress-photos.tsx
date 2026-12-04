@@ -56,7 +56,7 @@ export default function ProgressPhotos({ day }: { day: string }) {
         <Panel>
           <Button title={viewing ? 'Hide progress photos' : 'View progress photos'} onPress={() => setViewing(!viewing)} />
           <Button title="Add progress photo" disabled={!available || busy} onPress={() => void linkPhoto()} />
-          {!available && <Label>Linking photos requires the ZolGym app build on Android 13 or later.</Label>}
+          {!available && <Label>Linking photos requires the BLZGym app build on Android 13 or later.</Label>}
           {error !== '' && <Label>{error}</Label>}
           {viewing && (loading ? <Label>Loading progress photos…</Label> : loadError ? (
             <Label>Could not load progress photos.</Label>

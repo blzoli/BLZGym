@@ -1,8 +1,11 @@
 import { DarkTheme, ThemeProvider } from 'expo-router';
+import Constants from 'expo-constants';
+import { Image } from 'expo-image';
 import { SQLiteProvider } from 'expo-sqlite';
+import { hide } from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Suspense } from 'react';
-import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { Suspense, useEffect, useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MD3DarkTheme, PaperProvider } from 'react-native-paper';
 
@@ -33,27 +36,60 @@ const navigationTheme = {
 };
 
 export default function TabLayout() {
+  const [previewSplash, setPreviewSplash] = useState(() => Platform.OS !== 'web' && Boolean(Constants.expoGoConfig));
+  const [logoLoaded, setLogoLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!previewSplash || !logoLoaded) return;
+    hide();
+    const timer = setTimeout(() => setPreviewSplash(false), 900);
+    return () => clearTimeout(timer);
+  }, [logoLoaded, previewSplash]);
+
   if (Platform.OS === 'web') {
-    return <Text>Open ZolGym in Expo Go on an Android or iOS device or emulator.</Text>;
+    return <Text>Open BLZGym in Expo Go on an Android or iOS device or emulator.</Text>;
   }
 
   return (
     <ThemeProvider value={navigationTheme}>
       <PaperProvider theme={paperTheme}>
         <StatusBar style="light" />
-        <Suspense fallback={
-          <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
-            <ActivityIndicator color={workoutAccent} accessibilityLabel="Opening workout database" />
-          </View>
-        }>
-          {/* Tab queries start only after the local schema is ready. */}
-          <SQLiteProvider databaseName="zolgym.db" onInit={initializeDatabase} useSuspense>
-            <GestureHandlerRootView style={{ flex: 1 }}>
-              <AppTabs />
-            </GestureHandlerRootView>
-          </SQLiteProvider>
-        </Suspense>
+        <View style={styles.root}>
+          {previewSplash ? (
+            <BrandedSplash onLogoLoaded={() => setLogoLoaded(true)} />
+          ) : (
+            <Suspense fallback={<BrandedSplash />}>
+              {/* Tab queries start only after the local schema is ready. */}
+              <SQLiteProvider databaseName="zolgym.db" onInit={initializeDatabase} useSuspense>
+                <GestureHandlerRootView style={styles.root}>
+                  <AppTabs />
+                </GestureHandlerRootView>
+              </SQLiteProvider>
+            </Suspense>
+          )}
+        </View>
       </PaperProvider>
     </ThemeProvider>
   );
 }
+
+function BrandedSplash({ onLogoLoaded }: { onLogoLoaded?: () => void }) {
+  return (
+    <View style={styles.splash}>
+      <StatusBar style="dark" />
+      <Image
+        source={require('@/assets/images/BLZGym-logo.png')}
+        style={styles.logo}
+        contentFit="contain"
+        accessibilityLabel="BLZGym loading"
+        onLoadEnd={onLogoLoaded}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  logo: { width: 180, height: 50 },
+});

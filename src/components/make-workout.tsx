@@ -5,6 +5,7 @@ import { TouchableRipple } from 'react-native-paper';
 
 import ExerciseBrowser from '@/components/exercise-browser';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
+import WorkoutRecommendationFields from '@/components/workout-recommendation-fields';
 import { Button, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
 import { saveWorkout, type SplitWorkout, type WorkoutExercise } from '@/database';
 import { listGap, workoutAccent } from '@/constants/theme';
@@ -67,6 +68,13 @@ export default function MakeWorkout({ onClose, onSaved, source, initialExercises
       {exercises.map((exercise, index) => (
         <Panel key={exercise.id}>
           <ExerciseLabel name={exercise.name} />
+          <WorkoutRecommendationFields
+            value={exercise}
+            label={exercise.name}
+            disabled={busy}
+            onChange={(change) => setExercises((current) => current.map((item) =>
+              item.id === exercise.id ? { ...item, ...change } : item))}
+          />
           <TouchableRipple
             accessibilityLabel={`Double weight count for ${exercise.name}`}
             accessibilityRole="checkbox"
