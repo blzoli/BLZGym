@@ -5,9 +5,14 @@ import { getBodyWeights, getSavedExercises, getSessions, getWorkoutExercises, ge
 
 async function loadWorkouts(db: SQLiteDatabase): Promise<BackupWorkout[]> {
   const workouts = await getWorkouts(db);
-  return Promise.all(workouts.map(async ({ id, name, active, color, forkedFromWorkoutId }) => ({
-    id, name, active: Boolean(active), color, forkedFromWorkoutId, exercises: await getWorkoutExercises(db, id),
-  })));
+  return Promise.all(workouts.map(async ({ id, name, active, color, forkedFromWorkoutId }) => {
+    const template = await getWorkoutExercises(db, id);
+    return {
+      id, name, active: Boolean(active), color, forkedFromWorkoutId,
+      exercises: template.map(({ name }) => name),
+      doubleWeightPositions: template.flatMap(({ doubleWeight }, position) => doubleWeight ? [position] : []),
+    };
+  }));
 }
 
 export async function exportBackup(db: SQLiteDatabase) {
@@ -24,14 +29,16 @@ export async function exportBackup(db: SQLiteDatabase) {
   return backup;
 }
 
-function workoutKey(name: string, exercises: string[]) {
-  return JSON.stringify([name, exercises]);
+function workoutKey({ name, exercises, doubleWeightPositions = [] }: Pick<BackupWorkout, 'name' | 'exercises' | 'doubleWeightPositions'>) {
+  return JSON.stringify([name, exercises, doubleWeightPositions]);
 }
 
 function sessionKey({ workoutId, name, startedAt, satisfaction, exercises }: BackupSession) {
   return JSON.stringify([
     workoutId, name, new Date(startedAt).toISOString(), satisfaction,
-    exercises.map(({ name, comment, sets }) => [name, comment, sets.map(({ reps, weight }) => [reps, weight])]),
+    exercises.map(({ name, comment, sets, doubleWeight }) => [
+      name, comment, doubleWeight ?? false, sets.map(({ reps, weight, form }) => [reps, weight, form ?? null]),
+    ]),
   ]);
 }
 
@@ -40,7 +47,7 @@ export async function importBackup(db: SQLiteDatabase, backup: Backup) {
   await db.withExclusiveTransactionAsync(async (txn) => {
     const existing = new Map<string, number[]>();
     for (const workout of await loadWorkouts(txn)) {
-      const key = workoutKey(workout.name, workout.exercises);
+      const key = workoutKey(workout);
       const matches = existing.get(key) ?? [];
       matches.push(workout.id);
       existing.set(key, matches);
@@ -51,12 +58,14 @@ export async function importBackup(db: SQLiteDatabase, backup: Backup) {
     const matchedCounts = new Map<string, number>();
     const newWorkouts: BackupWorkout[] = [];
     for (const workout of backup.workouts) {
-      const key = workoutKey(workout.name, workout.exercises);
+      const key = workoutKey(workout);
       const matches = existing.get(key);
       const position = matchedCounts.get(key) ?? 0;
       const match = matches?.[position] ?? matches?.[0];
       matchedCounts.set(key, position + 1);
-      const id = match ?? await insertWorkout(txn, workout.name, workout.exercises, workout.color, null);
+      const positions = new Set(workout.doubleWeightPositions);
+      const template = workout.exercises.map((name, position) => ({ name, doubleWeight: positions.has(position) }));
+      const id = match ?? await insertWorkout(txn, workout.name, template, workout.color, null);
       mapped.set(workout.id, id);
       if (match === undefined) newWorkouts.push(workout);
     }
@@ -66,13 +75,17 @@ export async function importBackup(db: SQLiteDatabase, backup: Backup) {
         await txn.runAsync('UPDATE workouts SET forked_from_workout_id = ? WHERE id = ?', mapped.get(workout.forkedFromWorkoutId)!, id);
       }
       if (workout.active) await setWorkoutActive(txn, id, true);
-      const key = workoutKey(workout.name, workout.exercises);
+      const key = workoutKey(workout);
       if (!existing.has(key)) existing.set(key, [id]);
     }
     added.workouts = newWorkouts.length;
 
     function matchingWorkout(session: BackupSession) {
-      return existing.get(workoutKey(session.name, session.exercises.map(({ name }) => name)))?.[0] ?? null;
+      return existing.get(workoutKey({
+        name: session.name,
+        exercises: session.exercises.map(({ name }) => name),
+        doubleWeightPositions: session.exercises.flatMap(({ doubleWeight }, position) => doubleWeight ? [position] : []),
+      }))?.[0] ?? null;
     }
 
     const seen = new Set((await getSessions(txn)).map((session) => sessionKey({

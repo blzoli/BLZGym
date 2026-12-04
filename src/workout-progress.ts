@@ -1,10 +1,11 @@
 import type { Session } from '@/database';
+import { estimateSetStrength, formMultiplier } from '@/session-progress';
 
 export type SessionTrend = 'better' | 'worse' | 'same';
 type ExerciseComparison = {
   name: string;
   result:
-    | { trend: SessionTrend; before: number; after: number; metric: 'reps' | 'estimated1RM' }
+    | { trend: SessionTrend; before: number; after: number; metric: 'reps' | 'formAdjustedReps' | 'estimated1RM' }
     | { reason: 'No sets logged' | 'No earlier comparable sets' };
 };
 export type SessionRecord = Session & {
@@ -12,18 +13,18 @@ export type SessionRecord = Session & {
   exerciseComparisons: ExerciseComparison[];
 };
 
-type ExercisePerformance = { reps: number; estimated1RM: number | null };
+type ExercisePerformance = { reps: number; hasForm: boolean; estimated1RM: number | null };
 
 function getExercisePerformances(session: Session) {
   const performances = new Map<string, ExercisePerformance>();
-  for (const { name, sets } of session.exercises) {
+  for (const { name, sets, doubleWeight } of session.exercises) {
     if (sets.length === 0) continue;
-    const performance = performances.get(name) ?? { reps: 0, estimated1RM: null };
-    for (const { reps, weight } of sets) {
-      performance.reps += reps;
-      if (weight !== null && weight > 0 && reps > 0) {
-        // Epley estimates strength per set. Use the best estimate from the session.
-        const estimate = weight * (1 + reps / 30);
+    const performance = performances.get(name) ?? { reps: 0, hasForm: false, estimated1RM: null };
+    for (const set of sets) {
+      performance.reps += set.reps * formMultiplier(set.form);
+      performance.hasForm ||= set.form != null;
+      const estimate = estimateSetStrength(set, doubleWeight);
+      if (estimate !== null) {
         performance.estimated1RM = Math.max(performance.estimated1RM ?? estimate, estimate);
       }
     }
@@ -49,7 +50,7 @@ function compareWorkout(
     }
     let { reps: before } = then;
     let { reps: after } = now;
-    let metric: 'reps' | 'estimated1RM' = 'reps';
+    let metric: 'reps' | 'formAdjustedReps' | 'estimated1RM' = now.hasForm || then.hasForm ? 'formAdjustedReps' : 'reps';
     if (now.estimated1RM !== null && then.estimated1RM !== null) {
       before = then.estimated1RM;
       after = now.estimated1RM;

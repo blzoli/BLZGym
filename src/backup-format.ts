@@ -1,10 +1,11 @@
-import type { BodyWeight, SavedExercise, SessionExercise } from '@/database';
+import type { BodyWeight, FormRating, SavedExercise, SessionExercise } from '@/database';
 
 export const maxBackupBytes = 10 * 1024 * 1024;
 export type BackupWorkout = {
   id: number;
   name: string;
   exercises: string[];
+  doubleWeightPositions?: number[];
   active: boolean;
   color: string | null;
   forkedFromWorkoutId: number | null;
@@ -73,13 +74,16 @@ function timestamp(value: unknown, path: string) {
 }
 
 function readWorkout(value: unknown, path: string): BackupWorkout {
-  const { id: key, name, exercises, active = false, color = null, forkedFromWorkoutId = null } = record(value, path);
+  const { id: key, name, exercises, active = false, color = null, forkedFromWorkoutId = null, doubleWeightPositions = [] } = record(value, path);
   if (typeof active !== 'boolean') invalid(`${path}.active`, 'expected a boolean');
   if (color !== null && (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))) {
     invalid(`${path}.color`, 'expected a six-digit hex color or null');
   }
+  const names = list(exercises, `${path}.exercises`, text);
+  const positions = list(doubleWeightPositions, `${path}.doubleWeightPositions`, (value, path) => numberInRange(value, path, 0, names.length - 1, true));
   return {
-    id: id(key, `${path}.id`), name: text(name, `${path}.name`), exercises: list(exercises, `${path}.exercises`, text),
+    id: id(key, `${path}.id`), name: text(name, `${path}.name`), exercises: names,
+    doubleWeightPositions: [...new Set(positions)].sort((a, b) => a - b),
     active, color, forkedFromWorkoutId: forkedFromWorkoutId === null ? null : id(forkedFromWorkoutId, `${path}.forkedFromWorkoutId`),
   };
 }
@@ -87,14 +91,16 @@ function readWorkout(value: unknown, path: string): BackupWorkout {
 function readSession(value: unknown, path: string): BackupSession {
   const { workoutId = null, name, startedAt, satisfaction = null, exercises } = record(value, path);
   const entries = list(exercises, `${path}.exercises`, (value, path) => {
-    const { name, comment = '', sets } = record(value, path);
+    const { name, comment = '', sets, doubleWeight = false } = record(value, path);
+    if (typeof doubleWeight !== 'boolean') invalid(`${path}.doubleWeight`, 'expected a boolean');
     return {
-      name: text(name, `${path}.name`), comment: text(comment, `${path}.comment`, true),
+      name: text(name, `${path}.name`), comment: text(comment, `${path}.comment`, true), doubleWeight,
       sets: list(sets, `${path}.sets`, (value, path) => {
-        const { reps, weight = null } = record(value, path);
+        const { reps, weight = null, form = null } = record(value, path);
         return {
           reps: numberInRange(reps, `${path}.reps`, 0, Number.MAX_SAFE_INTEGER, true),
           weight: weight === null ? null : numberInRange(weight, `${path}.weight`, 0, Number.MAX_VALUE),
+          form: form === null ? null : numberInRange(form, `${path}.form`, 1, 5, true) as FormRating,
         };
       }),
     };

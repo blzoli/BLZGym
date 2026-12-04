@@ -12,8 +12,10 @@ export type ExerciseDetails = {
   steps?: string[];
 };
 export type SavedExercise = ExerciseDetails & { name: string };
-export type SessionSet = { reps: number; weight: number | null };
-export type SessionExercise = { name: string; comment: string; sets: SessionSet[] };
+export type FormRating = 1 | 2 | 3 | 4 | 5;
+export type WorkoutExercise = { name: string; doubleWeight: boolean };
+export type SessionSet = { reps: number; weight: number | null; form?: FormRating | null };
+export type SessionExercise = { name: string; comment: string; doubleWeight?: boolean; sets: SessionSet[] };
 export type Session = {
   id: number;
   workoutId: number | null;
@@ -34,7 +36,8 @@ export type LoggedExercise = { name: string; startedAt: string };
 export type DraftExerciseInput = {
   name: string;
   comment: string;
-  sets: { reps: string; weight: string | null }[];
+  doubleWeight?: boolean;
+  sets: { reps: string; weight: string | null; form?: FormRating | null }[];
 };
 type DiscardedInput = {
   workoutId: number;
@@ -71,6 +74,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       workout_id INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
       position INTEGER NOT NULL,
       exercise_id INTEGER NOT NULL REFERENCES exercises(id),
+      double_weight INTEGER NOT NULL DEFAULT 0 CHECK (double_weight IN (0, 1)),
       PRIMARY KEY (workout_id, position)
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -113,6 +117,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       position INTEGER NOT NULL,
       name TEXT NOT NULL,
       comment TEXT,
+      double_weight INTEGER NOT NULL DEFAULT 0 CHECK (double_weight IN (0, 1)),
       UNIQUE (session_id, position)
     );
     CREATE TABLE IF NOT EXISTS session_sets (
@@ -120,6 +125,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       position INTEGER NOT NULL,
       reps INTEGER NOT NULL CHECK (reps >= 0),
       weight REAL CHECK (weight >= 0),
+      form INTEGER CHECK (form BETWEEN 1 AND 5),
       PRIMARY KEY (session_exercise_id, position)
     );
     COMMIT;
@@ -133,6 +139,15 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(session_sets)');
   if (!columns.some(({ name }) => name === 'weight')) {
     await db.execAsync('ALTER TABLE session_sets ADD COLUMN weight REAL CHECK (weight >= 0)');
+  }
+  if (!columns.some(({ name }) => name === 'form')) {
+    await db.execAsync('ALTER TABLE session_sets ADD COLUMN form INTEGER CHECK (form BETWEEN 1 AND 5)');
+  }
+  for (const table of ['workout_exercises', 'session_exercises']) {
+    const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+    if (!columns.some(({ name }) => name === 'double_weight')) {
+      await db.execAsync(`ALTER TABLE ${table} ADD COLUMN double_weight INTEGER NOT NULL DEFAULT 0 CHECK (double_weight IN (0, 1))`);
+    }
   }
   const workoutColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(workouts)');
   if (!workoutColumns.some(({ name }) => name === 'color')) {
@@ -169,7 +184,7 @@ async function seedDemoBodyWeights(db: SQLiteDatabase) {
 }
 
 export async function saveWorkout(
-  db: SQLiteDatabase, name: string, exercises: string[], color: string | null = null,
+  db: SQLiteDatabase, name: string, exercises: WorkoutExercise[], color: string | null = null,
   forkedFromWorkoutId: number | null = null,
 ) {
   // Save the template and its ordered exercises together.
@@ -189,17 +204,17 @@ export async function saveWorkout(
 
 // Call inside a transaction when creating a workout and its exercise template.
 export async function insertWorkout(
-  db: SQLiteDatabase, name: string, exercises: string[], color: string | null, forkedFromWorkoutId: number | null,
+  db: SQLiteDatabase, name: string, exercises: WorkoutExercise[], color: string | null, forkedFromWorkoutId: number | null,
 ) {
   const { lastInsertRowId } = await db.runAsync(
     'INSERT INTO workouts (name, color, forked_from_workout_id) VALUES (?, ?, ?)',
     name, color, forkedFromWorkoutId,
   );
   for (const [position, exercise] of exercises.entries()) {
-    await db.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise);
+    await db.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise.name);
     await db.runAsync(
-      'INSERT INTO workout_exercises SELECT ?, ?, id FROM exercises WHERE name = ?',
-      lastInsertRowId, position, exercise,
+      'INSERT INTO workout_exercises (workout_id, position, exercise_id, double_weight) SELECT ?, ?, id, ? FROM exercises WHERE name = ?',
+      lastInsertRowId, position, Number(exercise.doubleWeight), exercise.name,
     );
   }
   return lastInsertRowId;
@@ -271,12 +286,12 @@ export async function saveCustomExercise(
 }
 
 export async function getWorkoutExercises(db: SQLiteDatabase, workoutId: number) {
-  const rows = await db.getAllAsync<{ name: string }>(`
-    SELECT exercises.name FROM workout_exercises
+  const rows = await db.getAllAsync<{ name: string; doubleWeight: number }>(`
+    SELECT exercises.name, workout_exercises.double_weight AS doubleWeight FROM workout_exercises
     JOIN exercises ON exercises.id = workout_exercises.exercise_id
     WHERE workout_id = ? ORDER BY position
   `, workoutId);
-  return rows.map(({ name }) => name);
+  return rows.map(({ name, doubleWeight }) => ({ name, doubleWeight: Boolean(doubleWeight) }));
 }
 
 export async function saveSession(
@@ -305,13 +320,13 @@ export async function saveSession(
 export async function insertSessionExercises(db: SQLiteDatabase, sessionId: number, exercises: SessionExercise[]) {
   for (const [position, exercise] of exercises.entries()) {
     const result = await db.runAsync(
-      'INSERT INTO session_exercises (session_id, position, name, comment) VALUES (?, ?, ?, ?)',
-      sessionId, position, exercise.name, exercise.comment || null,
+      'INSERT INTO session_exercises (session_id, position, name, comment, double_weight) VALUES (?, ?, ?, ?, ?)',
+      sessionId, position, exercise.name, exercise.comment || null, Number(exercise.doubleWeight ?? false),
     );
-    for (const [setPosition, { reps, weight }] of exercise.sets.entries()) {
+    for (const [setPosition, { reps, weight, form }] of exercise.sets.entries()) {
       await db.runAsync(
-        'INSERT INTO session_sets (session_exercise_id, position, reps, weight) VALUES (?, ?, ?, ?)',
-        result.lastInsertRowId, setPosition, reps, weight,
+        'INSERT INTO session_sets (session_exercise_id, position, reps, weight, form) VALUES (?, ?, ?, ?, ?)',
+        result.lastInsertRowId, setPosition, reps, weight, form ?? null,
       );
     }
   }
@@ -416,10 +431,11 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
   const rows = await db.getAllAsync<{
     id: number; workoutId: number | null; name: string; startedAt: string; exerciseId: number;
     exerciseName: string; comment: string | null; reps: number | null; weight: number | null;
+    doubleWeight: number; form: FormRating | null;
     satisfaction: number | null; bodyWeight: number | null; bodyWeightDay: string | null; forkedFromWorkoutId: number | null;
   }>(`
     SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, e.id AS exerciseId,
-           e.name AS exerciseName, e.comment, t.reps, t.weight, s.satisfaction,
+           e.name AS exerciseName, e.comment, e.double_weight AS doubleWeight, t.reps, t.weight, t.form, s.satisfaction,
            w.forked_from_workout_id AS forkedFromWorkoutId,
            bw.weight AS bodyWeight, bw.day AS bodyWeightDay
     FROM sessions s
@@ -446,11 +462,11 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
     }
     let exercise = exercises.get(row.exerciseId);
     if (!exercise) {
-      exercise = { name: row.exerciseName, comment: row.comment ?? '', sets: [] };
+      exercise = { name: row.exerciseName, comment: row.comment ?? '', doubleWeight: Boolean(row.doubleWeight), sets: [] };
       exercises.set(row.exerciseId, exercise);
       session.exercises.push(exercise);
     }
-    if (row.reps !== null) exercise.sets.push({ reps: row.reps, weight: row.weight });
+    if (row.reps !== null) exercise.sets.push({ reps: row.reps, weight: row.weight, form: row.form });
   }
   return [...sessions.values()];
 }

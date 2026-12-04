@@ -14,6 +14,7 @@ must contain valid JSON and stay within the 10 MB limit.
       "id": 1,
       "name": "Upper body",
       "exercises": ["Dumbbell press"],
+      "doubleWeightPositions": [0],
       "active": true,
       "color": "#88C8F8",
       "forkedFromWorkoutId": null
@@ -28,10 +29,11 @@ must contain valid JSON and stay within the 10 MB limit.
       "exercises": [
         {
           "name": "Dumbbell press",
+          "doubleWeight": true,
           "comment": "Last set felt strong.",
           "sets": [
-            { "reps": 10, "weight": 20 },
-            { "reps": 8, "weight": 22.5 }
+            { "reps": 10, "weight": 20, "form": 4 },
+            { "reps": 8, "weight": 22.5, "form": 5 }
           ]
         }
       ]
@@ -59,10 +61,10 @@ must contain valid JSON and stay within the 10 MB limit.
 | Section | Required fields | Optional fields and defaults |
 | --- | --- | --- |
 | Backup | `format` must be `"zolgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
-| Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. |
+| Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. `doubleWeightPositions` lists zero-based exercise positions and defaults to an empty array. |
 | Session | A `name`, UTC `startedAt` timestamp ending in `Z`, and at least one exercise entry. | `workoutId` and `satisfaction` default to `null`. Satisfaction is a whole number from 1 to 10 when supplied. |
-| Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. |
-| Set | `reps` is a non-negative whole number. | `weight` is a non-negative number in kilograms or `null`. It defaults to `null`. |
+| Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. |
+| Set | `reps` is a non-negative whole number. | `weight` is the entered weight in kilograms, before doubling. `form` is an integer from 1 to 5. Both default to `null`. |
 | Saved exercise | A `name`. | `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
 | Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a positive `weight` in kilograms. | |
 
@@ -72,9 +74,11 @@ cannot form a cycle.
 
 ## How import merges data
 
-- Workouts with the same exact name and ordered exercise list are reused.
+- Workouts with the same exact name, ordered exercise list, and double-weight
+  settings are reused.
 - A session without a workout ID is linked if its name and ordered exercise
-  list match a workout. Otherwise it is stored without a template link.
+  list and double-weight settings match a workout. Otherwise it is stored
+  without a template link.
 - Identical sessions are skipped. Existing custom exercise details and
   same-day bodyweights take precedence.
 - Progress photos, photo links, drafts, soreness records, and app settings

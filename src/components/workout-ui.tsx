@@ -59,14 +59,18 @@ export function DropdownChevron({ expanded }: { expanded: boolean }) {
   );
 }
 
-export function NavigationRow({ title, onPress }: { title: string; onPress: () => void }) {
+export function NavigationRow({ title, onPress, expanded }: { title: string; onPress: () => void; expanded?: boolean }) {
   return (
     <Panel flush>
-      <TouchableRipple accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
+      <TouchableRipple accessibilityRole="button" accessibilityLabel={title} accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress}>
         <View style={styles.navigationRow}>
           <View style={styles.navigationLabel}><Label>{title}</Label></View>
           <SymbolView
-            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            name={{
+              ios: expanded ? 'chevron.down' : 'chevron.right',
+              android: expanded ? 'keyboard_arrow_down' : 'chevron_right',
+              web: expanded ? 'keyboard_arrow_down' : 'chevron_right',
+            }}
             tintColor={colors.textSecondary}
             size={24}
             accessible={false}

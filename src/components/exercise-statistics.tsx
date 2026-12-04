@@ -99,6 +99,7 @@ function ExerciseStats({ name, series, expanded, onPress }: {
             <Panel key={point.sessionId} inset>
               <Label>{new Date(point.date).toLocaleDateString()}</Label>
               {point.heaviestWeight !== null && <Label>Heaviest set · {formatNumber(point.heaviestWeight)} kg</Label>}
+              {point.estimated1RM !== null && <Label>Estimated 1RM · {formatNumber(point.estimated1RM)} kg</Label>}
               <Text variant="bodyMedium" style={summaryColor}>
                 {point.totalReps} total reps · {point.sets} {point.sets === 1 ? 'set' : 'sets'} · Best set {point.bestSet}
               </Text>

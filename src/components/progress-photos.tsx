@@ -51,7 +51,7 @@ export default function ProgressPhotos({ day }: { day: string }) {
 
   return (
     <>
-      <NavigationRow title="Progress photos" onPress={() => setExpanded(!expanded)} />
+      <NavigationRow title="Progress photos" expanded={expanded} onPress={() => setExpanded((current) => !current)} />
       {expanded && (
         <Panel>
           <Button title={viewing ? 'Hide progress photos' : 'View progress photos'} onPress={() => setViewing(!viewing)} />

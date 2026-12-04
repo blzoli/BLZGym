@@ -1,7 +1,25 @@
 import type { Session, SessionExercise, SessionSet } from '@/database';
 
 export function describeSets(sets: SessionSet[]) {
-  return sets.map(({ reps, weight }) => weight === null ? `${reps} reps` : `${reps} reps × ${weight} kg`);
+  return sets.map(({ reps, weight, form }) => {
+    const result = weight === null ? `${reps} reps` : `${reps} reps × ${weight} kg`;
+    return form == null ? result : `${result} (form ${form}/5)`;
+  });
+}
+
+const formMultipliers = { 1: 0.9, 2: 0.95, 3: 1, 4: 1.05, 5: 1.1 };
+
+export function formMultiplier(form: SessionSet['form']) {
+  return form == null ? 1 : formMultipliers[form];
+}
+
+export function effectiveWeight(weight: number, doubleWeight?: boolean) {
+  return doubleWeight ? weight * 2 : weight;
+}
+
+export function estimateSetStrength({ reps, weight, form }: SessionSet, doubleWeight?: boolean) {
+  if (weight === null || weight <= 0 || reps <= 0) return null;
+  return effectiveWeight(weight, doubleWeight) * (1 + reps / 30) * formMultiplier(form);
 }
 
 export function getPreviousExercises(sessions: Session[], names: string[], workoutId: number) {
@@ -29,6 +47,7 @@ export type ExerciseProgress = {
   totalReps: number;
   bestSet: number;
   heaviestWeight: number | null;
+  estimated1RM: number | null;
   sets: number;
 };
 
@@ -36,20 +55,26 @@ export function getExerciseProgress(sessions: Session[]) {
   const progress = new Map<string, ExerciseProgress[]>();
   // Database history is newest first. Build each series from oldest to newest.
   for (const session of [...sessions].reverse()) {
-    for (const { name, sets } of session.exercises) {
+    for (const { name, sets, doubleWeight } of session.exercises) {
       if (sets.length === 0) continue;
       const series = progress.get(name) ?? [];
       let point = series.at(-1);
       // Repeating an exercise within one workout contributes to a single session result.
       if (!point || point.sessionId !== session.id) {
-        point = { sessionId: session.id, date: session.startedAt, totalReps: 0, bestSet: 0, heaviestWeight: null, sets: 0 };
+        point = { sessionId: session.id, date: session.startedAt, totalReps: 0, bestSet: 0, heaviestWeight: null, estimated1RM: null, sets: 0 };
         series.push(point);
         progress.set(name, series);
       }
-      for (const { reps, weight } of sets) {
+      for (const set of sets) {
+        const { reps, weight } = set;
         point.totalReps += reps;
         point.bestSet = Math.max(point.bestSet, reps);
-        if (weight !== null) point.heaviestWeight = Math.max(point.heaviestWeight ?? weight, weight);
+        if (weight !== null) {
+          const effective = effectiveWeight(weight, doubleWeight);
+          point.heaviestWeight = Math.max(point.heaviestWeight ?? effective, effective);
+        }
+        const estimate = estimateSetStrength(set, doubleWeight);
+        if (estimate !== null) point.estimated1RM = Math.max(point.estimated1RM ?? estimate, estimate);
         point.sets++;
       }
     }

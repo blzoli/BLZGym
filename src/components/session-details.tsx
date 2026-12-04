@@ -46,7 +46,7 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
                   <TrendMarker trend={result.trend} showLabel />
                   <Text style={styles.muted}>
                     {result.before.toLocaleString(undefined, { maximumFractionDigits: 2 })} → {result.after.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
-                    {result.metric === 'estimated1RM' ? 'kg estimated 1RM' : 'reps'}
+                    {{ estimated1RM: 'kg estimated 1RM', formAdjustedReps: 'form-adjusted reps', reps: 'reps' }[result.metric]}
                   </Text>
                 </View>
               ) : <Text style={styles.muted}>{result.reason}</Text>}
@@ -63,6 +63,7 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
       {session.exercises.map((exercise, index) => (
         <Panel key={index} inset>
           <ExerciseLabel name={exercise.name} />
+          {exercise.doubleWeight && <Label>Logged weight counts twice</Label>}
           <Label>{describeSets(exercise.sets).join(' · ') || 'No sets logged'}</Label>
           {exercise.comment !== '' && <Label>{exercise.comment}</Label>}
         </Panel>

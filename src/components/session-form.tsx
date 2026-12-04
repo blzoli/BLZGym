@@ -1,19 +1,20 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Button as PaperButton, Text, TextInput, TouchableRipple } from 'react-native-paper';
 
 import { Button, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
-import { saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type SessionExercise, type Workout } from '@/database';
 import { appColors as colors, listGap } from '@/constants/theme';
+import { saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type FormRating, type SessionExercise, type Workout, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import type { getPreviousExercises } from '@/session-progress';
 
-type DraftSet = { id: number; reps: string; weight: string | null };
+type DraftSet = DraftExerciseInput['sets'][number] & { id: number };
 type DraftExercise = {
   name: string;
   comment: string;
+  doubleWeight?: boolean;
   sets: DraftSet[];
   latest?: SessionExercise;
   sameWorkout?: SessionExercise;
@@ -21,14 +22,14 @@ type DraftExercise = {
 
 type SessionFormProps = {
   workout: Workout & { forkedFromName?: string | null };
-  names: string[];
+  template?: WorkoutExercise[];
   startedAt: string;
   previous: ReturnType<typeof getPreviousExercises>;
   discarded?: DiscardedSession;
   onClose: () => void | Promise<void>;
 };
 
-export default function SessionForm({ workout, names, startedAt, previous, discarded, onClose }: SessionFormProps) {
+export default function SessionForm({ workout, template = [], startedAt, previous, discarded, onClose }: SessionFormProps) {
   const db = useSQLiteContext();
   const nextSetId = useRef(discarded?.exercises.reduce((max, { sets }) => Math.max(max, sets.length), 0) ?? 1);
   const pending = useRef(false);
@@ -37,12 +38,13 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   const [error, setError] = useState('');
   const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [draft, setDraft] = useState(() => {
-    const initial: DraftExerciseInput[] = discarded?.exercises ?? names.map((name) => ({
-      name, comment: '', sets: [{ reps: '', weight: null }],
+    const initial: DraftExerciseInput[] = discarded?.exercises ?? template.map(({ name, doubleWeight }) => ({
+      name, doubleWeight, comment: '', sets: [{ reps: '', weight: null }],
     }));
-    const exercises: DraftExercise[] = initial.map(({ name, comment, sets }) => ({
+    const exercises: DraftExercise[] = initial.map(({ name, comment, sets, doubleWeight }) => ({
       name,
       comment,
+      doubleWeight,
       sets: sets.map((set, id) => ({ ...set, id })),
       latest: previous.latest.get(name),
       sameWorkout: previous.sameWorkout.get(name),
@@ -58,8 +60,8 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   async function persistDraft({ exercises, satisfaction }: typeof draft) {
     draftId.current = await saveDiscardedSession(db, {
       workoutId: workout.id, startedAt, satisfaction,
-      exercises: exercises.map(({ name, comment, sets }) => ({
-        name, comment, sets: sets.map(({ reps, weight }) => ({ reps, weight })),
+      exercises: exercises.map(({ name, comment, sets, doubleWeight }) => ({
+        name, comment, doubleWeight, sets: sets.map(({ reps, weight, form }) => ({ reps, weight, form })),
       })),
     }, draftId.current);
   }
@@ -88,7 +90,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
     });
   }
 
-  function updateSet(index: number, id: number, values: Partial<Pick<DraftSet, 'weight' | 'reps'>>) {
+  function updateSet(index: number, id: number, values: Partial<Omit<DraftSet, 'id'>>) {
     updateExercise(index, (exercise) => ({
       ...exercise,
       sets: exercise.sets.map((set) => set.id === id ? { ...set, ...values } : set),
@@ -96,12 +98,13 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   }
 
   function copyWeights(index: number, previous: SessionExercise) {
-    // Match by set position and leave the current reps and comments intact.
+    const weights = weightsToCopy(latestDraft.current.exercises[index].sets, previous);
+    if (weights.every((weight) => weight === null)) return;
     updateExercise(index, (exercise) => ({
       ...exercise,
       sets: exercise.sets.map((set, position) => {
-        const weight = previous.sets[position]?.weight;
-        return weight == null ? set : { ...set, weight: String(weight) };
+        const weight = weights[position];
+        return weight === null ? set : { ...set, weight: String(weight) };
       }),
     }));
   }
@@ -109,12 +112,14 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   async function submit() {
     if (pending.current) return;
     const { exercises, satisfaction } = latestDraft.current;
-    const sessionExercises = exercises.map(({ name, comment, sets }) => ({
+    const sessionExercises = exercises.map(({ name, comment, sets, doubleWeight }) => ({
       name,
       comment,
-      sets: resolveSetWeights(sets).map(({ reps, weight }) => ({
+      doubleWeight,
+      sets: resolveSetWeights(sets).map(({ reps, weight, form }) => ({
         reps: /^\d+$/.test(reps.trim()) ? Number(reps) : NaN,
         weight: parseWeight(weight),
+        form,
       })),
     }));
     if (sessionExercises.some(({ sets }) => sets.some(({ reps }) => !Number.isSafeInteger(reps)))) {
@@ -188,7 +193,7 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
             title="Last session (this workout)"
             previous={exercise.sameWorkout}
             disabled={busy}
-            setCount={exercise.sets.length}
+            currentSets={exercise.sets}
             onCopy={(previous) => copyWeights(index, previous)}
           />
           {exercise.latest && exercise.latest !== exercise.sameWorkout && (
@@ -196,13 +201,16 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
               title="Last session (any workout)"
               previous={exercise.latest}
               disabled={busy}
-              setCount={exercise.sets.length}
+              currentSets={exercise.sets}
               onCopy={(previous) => copyWeights(index, previous)}
             />
           )}
           {resolveSetWeights(exercise.sets).map((set, position) => (
             <Panel key={set.id} inset>
-              <Label>Set {position + 1}</Label>
+              <View style={styles.setHeading}>
+                <Label>Set {position + 1}</Label>
+                <FormRatingPicker value={set.form} onChange={(form) => updateSet(index, set.id, { form })} disabled={busy} />
+              </View>
               <View style={styles.setFields}>
                 <Field
                   accessibilityLabel={`${exercise.name}, set ${position + 1} weight`}
@@ -283,6 +291,40 @@ export default function SessionForm({ workout, names, startedAt, previous, disca
   );
 }
 
+const formOptions = [
+  { value: 1, symbol: 'sentiment_very_dissatisfied', emoji: '😣', label: 'Very poor' },
+  { value: 2, symbol: 'sentiment_dissatisfied', emoji: '🙁', label: 'Poor' },
+  { value: 3, symbol: 'sentiment_neutral', emoji: '😐', label: 'Okay' },
+  { value: 4, symbol: 'sentiment_satisfied', emoji: '🙂', label: 'Good' },
+  { value: 5, symbol: 'sentiment_very_satisfied', emoji: '😄', label: 'Excellent' },
+] as const;
+
+function FormRatingPicker({ value, onChange, disabled }: {
+  value?: FormRating | null;
+  onChange: (value: FormRating | null) => void;
+  disabled: boolean;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" style={styles.formPicker}>
+      <Text variant="labelMedium">Form:</Text>
+      {formOptions.map((option) => (
+        <Pressable
+          key={option.value}
+          accessibilityRole="radio"
+          accessibilityLabel={`Form ${option.value} out of 5, ${option.label}`}
+          accessibilityState={{ checked: value === option.value, disabled }}
+          disabled={disabled}
+          onPress={() => onChange(value === option.value ? null : option.value)}
+          style={[styles.formOption, value === option.value && styles.ratingSelected]}>
+          {Platform.OS === 'android' ? (
+            <SymbolView name={{ android: option.symbol }} tintColor={colors.text} size={19} />
+          ) : <Text>{option.emoji}</Text>}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function resolveSetWeights(sets: DraftSet[]) {
   // A null draft weight inherits the previous set. An empty string is an explicit blank.
   let previousWeight = '';
@@ -299,15 +341,22 @@ function parseWeight(input: string) {
   return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
 }
 
-function PreviousResult({ title, previous, disabled, setCount, onCopy }: {
+function weightsToCopy(currentSets: DraftSet[], previous?: SessionExercise) {
+  // Match by position and treat an inherited weight already shown in the field as filled.
+  return resolveSetWeights(currentSets).map(({ weight }, position) =>
+    weight.trim() === '' ? previous?.sets[position]?.weight ?? null : null);
+}
+
+function PreviousResult({ title, previous, disabled, currentSets, onCopy }: {
   title: string;
   previous?: SessionExercise;
   disabled: boolean;
-  setCount: number;
+  currentSets: DraftSet[];
   onCopy: (previous: SessionExercise) => void;
 }) {
   const sets = previous?.sets ?? [];
-  const canCopy = sets.some(({ weight }, index) => index < setCount && weight !== null);
+  const weights = weightsToCopy(currentSets, previous).filter((weight) => weight !== null);
+  const copyLabel = `Copy weight: ${new Set(weights).size === 1 ? weights[0] : weights.join(' / ')} kg`;
   return (
     <View style={[styles.copyRow, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
       <View style={styles.copySummary}>
@@ -319,14 +368,14 @@ function PreviousResult({ title, previous, disabled, setCount, onCopy }: {
           <Text variant="bodySmall" style={{ color: colors.textSecondary }}>{previous.comment}</Text>
         )}
       </View>
-      {previous && canCopy && (
+      {previous && weights.length > 0 && (
         <PaperButton
           compact
           mode="text"
-          accessibilityLabel={`Copy weight from ${title.toLowerCase()}`}
+          accessibilityLabel={`${copyLabel} from ${title.toLowerCase()}`}
           disabled={disabled}
           onPress={() => onCopy(previous)}>
-          Copy weight
+          {copyLabel}
         </PaperButton>
       )}
     </View>
@@ -334,6 +383,9 @@ function PreviousResult({ title, previous, disabled, setCount, onCopy }: {
 }
 
 const styles = StyleSheet.create({
+  setHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  formPicker: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  formOption: { width: 30, height: 40, borderWidth: 1, borderColor: 'transparent', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   ratingScale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 252 },
   ratingScore: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   ratingSelected: { backgroundColor: colors.backgroundSelected, borderColor: colors.text, borderWidth: 1 },

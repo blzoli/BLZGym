@@ -9,7 +9,7 @@ import SessionForm from '@/components/session-form';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import { Button, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
-import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout } from '@/database';
+import { getSessions, getWorkoutExercises, getWorkouts, renameWorkout, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
@@ -17,8 +17,8 @@ import { getPreviousExercises } from '@/session-progress';
 // This tab owns navigation between the workout list, creation, and in-session form.
 type WorkoutView =
   | { type: 'list' | 'create' }
-  | { type: 'fork'; workout: SplitWorkout; names: string[] }
-  | { type: 'session'; workout: SplitWorkout; names: string[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
+  | { type: 'fork'; workout: SplitWorkout; template: WorkoutExercise[] }
+  | { type: 'session'; workout: SplitWorkout; template: WorkoutExercise[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
 
 const workoutPreviews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
 
@@ -59,14 +59,14 @@ export default function SelectWorkout() {
     setBusy(true);
     setError('');
     try {
-      const namesRequest = getWorkoutExercises(db, workout.id);
+      const templateRequest = getWorkoutExercises(db, workout.id);
       if (mode === 'fork') {
-        setView({ type: 'fork', workout, names: await namesRequest });
+        setView({ type: 'fork', workout, template: await templateRequest });
         return;
       }
-      const [names, history] = await Promise.all([namesRequest, getSessions(db)]);
-      const previous = getPreviousExercises(history, names, workout.id);
-      setView({ type: 'session', workout, names, previous, startedAt: new Date().toISOString() });
+      const [template, history] = await Promise.all([templateRequest, getSessions(db)]);
+      const previous = getPreviousExercises(history, template.map(({ name }) => name), workout.id);
+      setView({ type: 'session', workout, template, previous, startedAt: new Date().toISOString() });
     } catch {
       setError('Could not open the workout. Try again.');
     } finally {
@@ -138,7 +138,7 @@ export default function SelectWorkout() {
     return (
       <MakeWorkout
         source={view.type === 'fork' ? view.workout : undefined}
-        initialExercises={view.type === 'fork' ? view.names : undefined}
+        initialExercises={view.type === 'fork' ? view.template : undefined}
         onClose={() => setView({ type: 'list' })}
         onSaved={finishCreating}
       />

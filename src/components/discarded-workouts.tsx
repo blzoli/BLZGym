@@ -47,7 +47,6 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
     return (
       <SessionForm
         workout={{ id: draft.workoutId, name: draft.workoutName, forkedFromName: draft.forkedFromName }}
-        names={draft.exercises.map(({ name }) => name)}
         startedAt={draft.startedAt}
         previous={resumed.previous}
         discarded={draft}
