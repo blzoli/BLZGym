@@ -13,9 +13,10 @@ catalog is bundled with the app and works offline.
 - Build color-coded workout templates and mark the ones in your current split
   as active. Start sessions from active workouts and preview exercises in the
   archive.
-- Rename workouts in place and add optional plain-text set and rep
-  recommendations for each exercise.
-- Fork a workout to create a new template and archive its predecessor.
+- Rename workouts in place and add plain-text recommendations and machine setup
+  instructions for each exercise. Add a nickname to an exercise to use it in
+  catalog search and as the heading when recording.
+- Fork a workout from Workouts or Manage to create a new template and archive its predecessor.
   The first session on the fork compares exercises shared with its predecessor.
 - Search the bundled exercise catalog by name or target muscle, including broad
   muscle groups such as back. Open an exercise to see its muscle diagram and
@@ -24,22 +25,27 @@ catalog is bundled with the app and works offline.
 
 ### Session logging
 
-- Record weight, reps, optional five-point form ratings for each set, and
-  comments for each exercise. Optionally rate the session from 1 to 10.
+- Record weight, reps, a five-point form rating for each set, and comments for
+  each exercise. Form defaults to the middle smiley. Add or replace exercises for the current session
+  and optionally rate the session from 1 to 10.
 - See previous reps and comments from the last session for the same workout
   and the last session containing that exercise. Copy previous weights into
   empty fields. New sets inherit the previous set's weight.
 - Enable double weight count for exercises whose logged weight is per hand.
   Progress comparisons use an Epley estimated one-rep max adjusted for
-  double weight count and the optional form rating.
+  double weight count and the form rating. Editing the setting on a
+  template also updates comparisons for its linked history. Set count breaks
+  estimated one-rep max ties.
 - Resume an edited or discarded session from **Settings → Discarded workouts**.
   The app removes drafts older than 30 days at startup.
 
-### Progress
+### Body and Progress
 
-- **Body** logs bodyweight and soreness by date. Tap muscles on the front and
-  back diagrams to mark severity. Choose the male or female diagram in Settings.
-- **Calendar** shows a month grid with daily indicators, plus weekly and
+- The **Body** tab shows muscle soreness, bodyweight, and progress photos in
+  that order. Tap muscles on the front and back diagrams to mark severity.
+- In **Settings**, choose a body diagram and **kg** or **lbs** for weight input
+  and display. Saved weights and backups use kilograms.
+- **Progress** opens on **Calendar**, which shows a month grid with daily indicators, plus weekly and
   monthly summaries. Color-coded satisfaction and strength trends show how
   training changed. Open a day to see its sessions, soreness, photos, and
   bodyweight. If no weight was logged that day, the latest prior reading is
@@ -48,13 +54,13 @@ catalog is bundled with the app and works offline.
 - **Bodyweight history** defaults to the last three months. Select a custom
   range or show all dates, and tap a point to see its recording date.
 - **Session history** opens individual sessions on tap. Expand a session's
-  progress comparison to see how each exercise changed.
+  exercise to see sets and comments, or open the progress comparison to see how
+  each exercise changed.
 - **Statistics** shows searchable exercise trends over time.
 
 ### Progress photos
 
-Link an existing gallery photo to a date under **Progress → Body → Progress
-photos**. Browse linked photos newest first or open them from calendar days and
+Link an existing gallery photo to a date under **Body → Progress photos**. Browse linked photos newest first or open them from calendar days and
 weekly or monthly summaries. BLZGym stores a read-only reference, so the
 original stays in the gallery. Photo linking uses the Android system Photo
 Picker and requires the standalone BLZGym build on Android 13 or later.

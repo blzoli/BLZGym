@@ -5,6 +5,9 @@ import { Text, TouchableRipple } from 'react-native-paper';
 import { DropdownChevron, ExerciseLabel, Label, Panel } from '@/components/workout-ui';
 import { appColors, listGap } from '@/constants/theme';
 import { dayKey, describeRecordedWeight } from '@/progress-calendar';
+import type { SessionExercise } from '@/database';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
+import { formatWeightNumber, type WeightUnit } from '@/weight-units';
 import { describeSets } from '@/session-progress';
 import { ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
@@ -21,6 +24,7 @@ export function TrendMarker({ trend, showLabel = false }: { trend: SessionTrend;
 }
 
 export default function SessionDetails({ session, showBodyweight = true }: { session: SessionRecord; showBodyweight?: boolean }) {
+  const { unit } = useWeightUnit();
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={styles.details}>
@@ -45,8 +49,8 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
                 <View style={styles.progressHeading}>
                   <TrendMarker trend={result.trend} showLabel />
                   <Text style={styles.muted}>
-                    {result.before.toLocaleString(undefined, { maximumFractionDigits: 2 })} → {result.after.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
-                    {{ estimated1RM: 'kg estimated 1RM', formAdjustedReps: 'form-adjusted reps', reps: 'reps' }[result.metric]}
+                    {formatWeightNumber(result.before, result.metric === 'estimated1RM' ? unit : 'kg', 2)} → {formatWeightNumber(result.after, result.metric === 'estimated1RM' ? unit : 'kg', 2)}{' '}
+                    {{ estimated1RM: `${unit} estimated 1RM`, formAdjustedReps: 'form-adjusted reps', reps: 'reps', sets: 'sets' }[result.metric]}
                   </Text>
                 </View>
               ) : <Text style={styles.muted}>{result.reason}</Text>}
@@ -58,21 +62,45 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
         <Text style={{ color: ratingColor(session.satisfaction) }}>Satisfaction {session.satisfaction}/10</Text>
       )}
       {showBodyweight && session.bodyWeight !== null && session.bodyWeightDay && (
-        <Label>Bodyweight {describeRecordedWeight(session.bodyWeight, session.bodyWeightDay, dayKey(new Date(session.startedAt)))}</Label>
+        <Label>Bodyweight {describeRecordedWeight(session.bodyWeight, session.bodyWeightDay, dayKey(new Date(session.startedAt)), unit)}</Label>
       )}
       {session.exercises.map((exercise, index) => (
-        <Panel key={index} inset>
-          <ExerciseLabel name={exercise.name} />
-          {exercise.doubleWeight && <Label>Logged weight counts twice</Label>}
-          <Label>{describeSets(exercise.sets).join(' · ') || 'No sets logged'}</Label>
-          {exercise.comment !== '' && <Label>{exercise.comment}</Label>}
-        </Panel>
+        <ExerciseDetails key={`${session.id}:${index}`} exercise={exercise} unit={unit} />
       ))}
     </View>
   );
 }
 
+function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Panel inset>
+      <TouchableRipple
+        accessibilityRole="button"
+        accessibilityLabel={exercise.name}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((open) => !open)}>
+        <View style={styles.exerciseHeading}>
+          <View style={styles.exerciseName}><ExerciseLabel name={exercise.name} /></View>
+          <DropdownChevron expanded={expanded} />
+        </View>
+      </TouchableRipple>
+      {expanded && (
+        <>
+          {exercise.sets.length === 0 && <Label>No sets logged</Label>}
+          {describeSets(exercise.sets, unit).map((set, index) => (
+            <Label key={index}>{set}</Label>
+          ))}
+          {exercise.comment !== '' && <Label>Comment: {exercise.comment}</Label>}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 const styles = StyleSheet.create({
+  exerciseHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44 },
+  exerciseName: { flexShrink: 1 },
   details: { gap: listGap },
   progressToggle: { alignSelf: 'flex-start', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 4 },
   progressHeading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },

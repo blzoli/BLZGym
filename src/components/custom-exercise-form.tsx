@@ -17,18 +17,21 @@ const fields = [
 type Props = {
   initialExercise: SavedExercise;
   variation?: boolean;
+  editing?: boolean;
   choosing: boolean;
   onCancel: () => void;
   onSaved: (name: string) => Promise<void>;
   saving: RefObject<boolean>;
 };
 
-export default function CustomExerciseForm({ initialExercise, variation, choosing, onCancel, onSaved, saving }: Props) {
+export default function CustomExerciseForm({ initialExercise, variation, editing, choosing, onCancel, onSaved, saving }: Props) {
   const db = useSQLiteContext();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const nicknameOnly = Boolean(editing && isBundledExercise(initialExercise.name));
   const [draft, setDraft] = useState(() => ({
     name: initialExercise.name,
+    nickname: initialExercise.nickname ?? '',
     target: initialExercise.target ?? '',
     equipment: initialExercise.equipment ?? '',
     bodyPart: initialExercise.bodyPart ?? '',
@@ -40,7 +43,7 @@ export default function CustomExerciseForm({ initialExercise, variation, choosin
   async function submit() {
     if (saving.current) return;
     const name = draft.name.trim();
-    if (!name || isBundledExercise(name)) {
+    if (!name || (!nicknameOnly && isBundledExercise(name))) {
       setError(name ? 'That name is already in the exercise catalog.' : 'Enter an exercise name.');
       return;
     }
@@ -51,12 +54,15 @@ export default function CustomExerciseForm({ initialExercise, variation, choosin
     try {
       const savedName = await saveCustomExercise(db, {
         name,
-        target: draft.target.trim() || undefined,
-        equipment: draft.equipment.trim() || undefined,
-        bodyPart: draft.bodyPart.trim() || undefined,
-        muscleGroups: readList(draft.muscleGroups, /[,\n]/),
-        secondaryMuscles: readList(draft.secondaryMuscles, /[,\n]/),
-        steps: readList(draft.steps, /\r?\n/),
+        nickname: draft.nickname.trim() || (editing ? '' : undefined),
+        ...(nicknameOnly ? {} : {
+          equipment: draft.equipment.trim() || (editing ? '' : undefined),
+          bodyPart: draft.bodyPart.trim() || (editing ? '' : undefined),
+          muscleGroups: readList(draft.muscleGroups, /[,\n]/) ?? (editing ? [] : undefined),
+          secondaryMuscles: readList(draft.secondaryMuscles, /[,\n]/) ?? (editing ? [] : undefined),
+          steps: readList(draft.steps, /\r?\n/) ?? (editing ? [] : undefined),
+          target: draft.target.trim() || (editing ? '' : undefined),
+        }),
       }, { createOnly: variation });
       if (savedName === null) {
         setError('That exercise name already exists. Give your variation a new name.');
@@ -72,17 +78,22 @@ export default function CustomExerciseForm({ initialExercise, variation, choosin
   }
 
   return (
-    <Screen title={variation ? 'Exercise variation' : 'Custom exercise'}>
+    <Screen title={editing ? 'Edit exercise' : variation ? 'Exercise variation' : 'Custom exercise'}>
       <Label>Exercise name</Label>
       <Field
         accessibilityLabel="Custom exercise name"
         placeholder="e.g. Single-arm cable row"
         value={draft.name}
-        editable={!busy}
+        editable={!busy && !editing}
         onChangeText={(name) => setDraft((current) => ({ ...current, name }))}
       />
-      <Label>Optional details</Label>
-      {fields.map(({ key, label, placeholder }) => (
+      <Field
+        label="Nickname (optional)"
+        value={draft.nickname}
+        editable={!busy}
+        onChangeText={(nickname) => setDraft((current) => ({ ...current, nickname }))}
+      />
+      {!nicknameOnly && fields.map(({ key, label, placeholder }) => (
         <Field
           key={key}
           label={label}

@@ -2,10 +2,11 @@ import type { Session } from '@/database';
 import { estimateSetStrength, formMultiplier } from '@/session-progress';
 
 export type SessionTrend = 'better' | 'worse' | 'same';
+type ComparisonMetric = 'reps' | 'formAdjustedReps' | 'estimated1RM' | 'sets';
 type ExerciseComparison = {
   name: string;
   result:
-    | { trend: SessionTrend; before: number; after: number; metric: 'reps' | 'formAdjustedReps' | 'estimated1RM' }
+    | { trend: SessionTrend; before: number; after: number; metric: ComparisonMetric }
     | { reason: 'No sets logged' | 'No earlier comparable sets' };
 };
 export type SessionRecord = Session & {
@@ -13,13 +14,14 @@ export type SessionRecord = Session & {
   exerciseComparisons: ExerciseComparison[];
 };
 
-type ExercisePerformance = { reps: number; hasForm: boolean; estimated1RM: number | null };
+type ExercisePerformance = { sets: number; reps: number; hasForm: boolean; estimated1RM: number | null };
 
 function getExercisePerformances(session: Session) {
   const performances = new Map<string, ExercisePerformance>();
   for (const { name, sets, doubleWeight } of session.exercises) {
     if (sets.length === 0) continue;
-    const performance = performances.get(name) ?? { reps: 0, hasForm: false, estimated1RM: null };
+    const performance = performances.get(name) ?? { sets: 0, reps: 0, hasForm: false, estimated1RM: null };
+    performance.sets += sets.length;
     for (const set of sets) {
       performance.reps += set.reps * formMultiplier(set.form);
       performance.hasForm ||= set.form != null;
@@ -50,11 +52,16 @@ function compareWorkout(
     }
     let { reps: before } = then;
     let { reps: after } = now;
-    let metric: 'reps' | 'formAdjustedReps' | 'estimated1RM' = now.hasForm || then.hasForm ? 'formAdjustedReps' : 'reps';
+    let metric: ComparisonMetric = now.hasForm || then.hasForm ? 'formAdjustedReps' : 'reps';
     if (now.estimated1RM !== null && then.estimated1RM !== null) {
       before = then.estimated1RM;
       after = now.estimated1RM;
       metric = 'estimated1RM';
+      if (Math.abs(after - before) <= 1e-8 && now.sets !== then.sets) {
+        before = then.sets;
+        after = now.sets;
+        metric = 'sets';
+      }
     }
     const difference = after - before;
     const vote = Math.abs(difference) > 1e-8 ? Math.sign(difference) : 0;

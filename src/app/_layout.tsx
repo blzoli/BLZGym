@@ -9,9 +9,11 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MD3DarkTheme, PaperProvider } from 'react-native-paper';
 
+import { SessionFeedbackProvider } from '@/components/session-feedback';
 import AppTabs from '@/components/app-tabs';
 import { appColors as colors, workoutAccent } from '@/constants/theme';
 import { initializeDatabase } from '@/database';
+import { WeightUnitProvider } from '@/hooks/use-weight-unit';
 
 const paperTheme = {
   ...MD3DarkTheme,
@@ -62,7 +64,11 @@ export default function TabLayout() {
               {/* Tab queries start only after the local schema is ready. */}
               <SQLiteProvider databaseName="zolgym.db" onInit={initializeDatabase} useSuspense>
                 <GestureHandlerRootView style={styles.root}>
-                  <AppTabs />
+                  <SessionFeedbackProvider>
+                    <WeightUnitProvider>
+                      <AppTabs />
+                    </WeightUnitProvider>
+                  </SessionFeedbackProvider>
                 </GestureHandlerRootView>
               </SQLiteProvider>
             </Suspense>

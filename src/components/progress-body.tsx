@@ -9,7 +9,9 @@ import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { getBodyWeights, saveBodyWeight, type BodyWeight } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { dayKey, moveDays } from '@/progress-calendar';
+import { describeWeight, formatWeightInput, parseWeightInKilograms, weightUnitNames, type WeightUnit } from '@/weight-units';
 
 const weightPreviews = new WeakMap<SQLiteDatabase, BodyWeight[][]>();
 
@@ -20,25 +22,27 @@ async function loadWeightHistory(db: SQLiteDatabase) {
 
 export default function ProgressBody({ date, onDateChange }: { date: Date; onDateChange: (date: Date) => void }) {
   const db = useSQLiteContext();
+  const { unit, busy: unitBusy } = useWeightUnit();
   const { items, loading, error, refresh } = useCachedList(loadWeightHistory, weightPreviews);
-  const [weightInput, setWeightInput] = useState('');
+  const [weightInput, setWeightInput] = useState<{ text: string; unit: WeightUnit } | null>(null);
   const [weightError, setWeightError] = useState('');
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   const selectedDay = dayKey(date);
   const effectiveWeight = items[0]?.findLast(({ day }) => day <= selectedDay);
+  const kilograms = weightInput ? parseWeightInKilograms(weightInput.text, weightInput.unit) : null;
+  const displayedInput = weightInput && weightInput.unit !== unit && kilograms !== null && Number.isFinite(kilograms)
+    ? formatWeightInput(kilograms, unit) : weightInput?.text ?? '';
 
   function selectDay(next: Date) {
     onDateChange(next);
     setWeightError('');
-    setWeightInput('');
+    setWeightInput(null);
   }
 
   async function submitWeight() {
-    if (writing.current) return;
-    const value = weightInput.trim().replace(',', '.');
-    const weight = /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
-    if (!Number.isFinite(weight) || weight <= 0) {
+    if (writing.current || unitBusy) return;
+    if (kilograms === null || !Number.isFinite(kilograms) || kilograms <= 0) {
       setWeightError('Enter a bodyweight greater than zero.');
       return;
     }
@@ -46,9 +50,9 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
     setSaving(true);
     setWeightError('');
     try {
-      await saveBodyWeight(db, selectedDay, weight);
+      await saveBodyWeight(db, selectedDay, kilograms);
       await refresh();
-      setWeightInput('');
+      setWeightInput(null);
     } catch {
       setWeightError('Could not save bodyweight. Try again.');
     } finally {
@@ -59,6 +63,7 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
 
   return (
     <>
+      <BodySoreness key={selectedDay} date={date} />
       <Panel>
         <Label heading>Bodyweight</Label>
         <View style={styles.dateRow}>
@@ -73,23 +78,22 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
         {error && <Label>Could not refresh bodyweight.</Label>}
         {effectiveWeight && (
           <Text variant="bodyMedium" style={styles.muted}>
-            {effectiveWeight.weight.toLocaleString()} kg {effectiveWeight.day === selectedDay ? 'logged for this day' : 'carried forward'}
+            {describeWeight(effectiveWeight.weight, unit)} {effectiveWeight.day === selectedDay ? 'logged for this day' : 'carried forward'}
           </Text>
         )}
         <Field
-          accessibilityLabel="Bodyweight in kilograms"
-          placeholder="Weight in kg"
+          accessibilityLabel={`Bodyweight in ${weightUnitNames[unit]}`}
+          placeholder={`Weight in ${unit}`}
           keyboardType="decimal-pad"
-          value={weightInput}
-          editable={!saving}
-          onChangeText={setWeightInput}
+          value={displayedInput}
+          editable={!saving && !unitBusy}
+          onChangeText={(text) => setWeightInput({ text, unit })}
           onSubmitEditing={submitWeight}
         />
         {weightError !== '' && <Label>{weightError}</Label>}
-        <Button mode="contained" title={saving ? 'Saving…' : 'Save bodyweight'} onPress={submitWeight} disabled={saving} />
+        <Button mode="contained" title={saving ? 'Saving…' : 'Save bodyweight'} onPress={submitWeight} disabled={saving || unitBusy} />
       </Panel>
       <ProgressPhotos day={selectedDay} />
-      <BodySoreness key={selectedDay} date={date} />
     </>
   );
 }

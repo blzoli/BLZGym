@@ -8,13 +8,13 @@ import CustomExerciseForm from '@/components/custom-exercise-form';
 import ExerciseMuscleDiagram from '@/components/exercise-muscle-diagram';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import type { SavedExercise } from '@/database';
-import { getExerciseCatalog, getMuscleGroups, isBundledExercise, loadCustomExercises, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
+import { getSavedExercises, type SavedExercise } from '@/database';
+import { getExerciseCatalog, getMuscleGroups, isBundledExercise, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useAndroidBack } from '@/hooks/use-android-back';
 
-type Props = { onSelect?: (name: string) => void; onClose: () => void };
-type Creation = { initialExercise: SavedExercise; variation?: boolean };
+type Props = { onSelect?: (name: string) => void; onClose: () => void; title?: string; allowCreate?: boolean };
+type Creation = { initialExercise: SavedExercise; variation?: boolean; editing?: boolean; entryId?: string };
 
 const searchModes: Record<ExerciseSearchMode, string> = {
   name: 'Name',
@@ -22,15 +22,15 @@ const searchModes: Record<ExerciseSearchMode, string> = {
   both: 'Both',
 };
 const searchModeOptions = Object.keys(searchModes) as ExerciseSearchMode[];
-const customExercisePreviews = new WeakMap<SQLiteDatabase, SavedExercise[]>();
+const exercisePreviews = new WeakMap<SQLiteDatabase, SavedExercise[]>();
 
-export default function ExerciseBrowser({ onSelect, onClose }: Props) {
+export default function ExerciseBrowser({ onSelect, onClose, title = 'Add exercise', allowCreate = true }: Props) {
   const [query, setQuery] = useState('');
   const [searchMode, setSearchMode] = useState<ExerciseSearchMode>('both');
   const [customOnly, setCustomOnly] = useState(false);
   const [showSearchModes, setShowSearchModes] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const { items: savedExercises, error: loadError, refresh: refreshExercises } = useCachedList(loadCustomExercises, customExercisePreviews);
+  const { items: savedExercises, error: loadError, refresh: refreshExercises } = useCachedList(getSavedExercises, exercisePreviews);
   const [creation, setCreation] = useState<Creation | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const saving = useRef(false);
@@ -65,9 +65,12 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
   }, [onSelect]);
   const copyExercise = useCallback((item: ExerciseEntry) => {
     setCreation({
-      initialExercise: { ...item, name: `${item.name} (variation)`, muscleGroups: getMuscleGroups(item) },
+      initialExercise: { ...item, name: `${item.name} (variation)`, nickname: undefined, muscleGroups: getMuscleGroups(item) },
       variation: true,
     });
+  }, []);
+  const editExercise = useCallback((item: ExerciseEntry) => {
+    setCreation({ initialExercise: item, editing: true, entryId: item.id });
   }, []);
   const renderItem = useCallback<ListRenderItem<ExerciseEntry>>(({ item }) => (
     <ExerciseRow
@@ -76,18 +79,21 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
       choosing={choosing}
       onPress={activateExercise}
       onCopy={copyExercise}
+      onEdit={editExercise}
     />
-  ), [activateExercise, choosing, copyExercise, expandedId]);
+  ), [activateExercise, choosing, copyExercise, editExercise, expandedId]);
 
   async function finishCreating(name: string) {
     await refreshExercises();
     setCreation(null);
-    setQuery(name);
-    if (searchMode === 'muscle') setSearchMode('both');
+    if (!creation?.editing) {
+      setQuery(name);
+      if (searchMode === 'muscle') setSearchMode('both');
+    }
     if (onSelect) {
       onSelect(name);
     } else {
-      setExpandedId(`custom:${name}`);
+      setExpandedId(creation?.entryId ?? `custom:${name}`);
     }
   }
 
@@ -101,7 +107,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
         <View style={[styles.header, !choosing && styles.catalogHeader]}>
           {choosing ? (
             <View style={styles.titleRow}>
-              <Label heading>Add exercise</Label>
+              <Label heading>{title}</Label>
               <Button mode="text" title="Close" onPress={onClose} />
             </View>
           ) : (
@@ -177,7 +183,7 @@ export default function ExerciseBrowser({ onSelect, onClose }: Props) {
               </View>
             )}
           </View>
-          {choosing && <Button title="Create custom exercise" onPress={() => setCreation({ initialExercise: { name: query } })} />}
+          {choosing && allowCreate && <Button title="Create custom exercise" onPress={() => setCreation({ initialExercise: { name: query } })} />}
           {loadError && <Label>Could not load saved exercises.</Label>}
         </View>
         <FlatList
@@ -217,9 +223,10 @@ type ExerciseRowProps = {
   choosing: boolean;
   onPress: (item: ExerciseEntry) => void;
   onCopy: (item: ExerciseEntry) => void;
+  onEdit: (item: ExerciseEntry) => void;
 };
 
-const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPress, onCopy }: ExerciseRowProps) {
+const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPress, onCopy, onEdit }: ExerciseRowProps) {
   const groups = expanded ? getMuscleGroups(item) : [];
   return (
     <Panel flush>
@@ -231,6 +238,7 @@ const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPres
         style={styles.row}>
         <View style={styles.rowContent}>
           <ExerciseLabel name={item.name} />
+          {!!item.nickname && <Label>{item.nickname}</Label>}
           <Text style={{ color: colors.textSecondary }}>
             {[item.target, item.equipment].filter(Boolean).join(' · ') || 'Custom exercise'}
           </Text>
@@ -238,6 +246,7 @@ const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPres
       </TouchableRipple>
       {!choosing && expanded && (
         <View style={styles.details}>
+          <Button title={isBundledExercise(item.name) ? 'Edit nickname' : 'Edit exercise'} onPress={() => onEdit(item)} />
           <Button title="Copy as variation" onPress={() => onCopy(item)} />
           {groups.length > 0 && <Label>Muscle groups · {groups.join(', ')}</Label>}
           {item.bodyPart && <Label>Body area · {item.bodyPart}</Label>}

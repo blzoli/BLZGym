@@ -1,3 +1,4 @@
+import { describeWeight, type WeightUnit } from '@/weight-units';
 import type { SessionRecord, SessionTrend } from '@/workout-progress';
 
 export type CalendarView = 'day' | 'week' | 'month';
@@ -13,8 +14,8 @@ export function moveDays(date: Date, amount: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + amount, 12);
 }
 
-export function describeRecordedWeight(weight: number, recordedDay: string, displayedDay: string) {
-  const amount = `${weight.toLocaleString()} kg`;
+export function describeRecordedWeight(weight: number, recordedDay: string, displayedDay: string, unit: WeightUnit = 'kg') {
+  const amount = describeWeight(weight, unit);
   if (recordedDay === displayedDay) return amount;
   const date = new Date(recordedDay).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
   return `${amount} (recorded ${date})`;

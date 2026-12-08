@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
 import ExerciseStatistics from '@/components/exercise-statistics';
-import ProgressBody from '@/components/progress-body';
 import ProgressCalendar from '@/components/progress-calendar-view';
 import SessionHistory from '@/components/session-history';
 import { DropdownChevron, Label, Panel, Screen } from '@/components/workout-ui';
@@ -12,7 +11,6 @@ import { useAndroidBack } from '@/hooks/use-android-back';
 import type { CalendarView } from '@/progress-calendar';
 
 const sections = [
-  { key: 'body', label: 'Body' },
   { key: 'calendar', label: 'Calendar' },
   { key: 'history', label: 'Session history' },
   { key: 'statistics', label: 'Statistics' },
@@ -22,13 +20,13 @@ type Section = typeof sections[number]['key'];
 
 export default function Progress() {
   const [{ section, menuOpen }, setSelection] = useState<{ section: Section; menuOpen: boolean }>({
-    section: 'body', menuOpen: false,
+    section: 'calendar', menuOpen: false,
   });
   const [date, setDate] = useState(() => new Date());
   const [view, setView] = useState<CalendarView>('day');
   const selectedLabel = sections.find(({ key }) => key === section)?.label;
-  useAndroidBack(menuOpen || section !== 'body', () => {
-    setSelection({ section: menuOpen ? section : 'body', menuOpen: false });
+  useAndroidBack(menuOpen || section !== 'calendar', () => {
+    setSelection({ section: menuOpen ? section : 'calendar', menuOpen: false });
   });
 
   return (
@@ -67,7 +65,6 @@ export default function Progress() {
         </Panel>
       )}
       <View style={styles.content}>
-        {section === 'body' && <ProgressBody date={date} onDateChange={setDate} />}
         {section === 'calendar' && <ProgressCalendar date={date} onDateChange={setDate} view={view} onViewChange={setView} />}
         {section === 'history' && <SessionHistory />}
         {section === 'statistics' && <ExerciseStatistics menuOpen={menuOpen} />}

@@ -65,3 +65,7 @@ example
 
 # Local codebase map
 /codebase-map.md
+
+# Local phone deployment
+/update-phone.ps1
+/install-phone.ps1

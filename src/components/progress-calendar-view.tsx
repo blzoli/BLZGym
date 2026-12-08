@@ -13,6 +13,7 @@ import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import { getBodyWeights, getProgressPhotos, getSessions, type ProgressPhoto } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { emptySuggestions, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { dayKey, describeRecordedWeight, groupSessionPeriods, groupSessionsByDay, monthCalendarDays, moveMonth, summarizeSessions, type CalendarView, type SummaryPeriod } from '@/progress-calendar';
 import { getSessionRecords, ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
@@ -279,6 +280,7 @@ function DayMeasurements({ day, snapshot }: {
   day: string;
   snapshot: Awaited<ReturnType<typeof loadCalendar>>[number];
 }) {
+  const { unit } = useWeightUnit();
   const bodyweight = snapshot.weights.findLast((entry) => entry.day <= day);
   const muscles = snapshot.records.filter((entry) => entry.day === day);
   const estimate = muscles.length === 0
@@ -289,7 +291,7 @@ function DayMeasurements({ day, snapshot }: {
       <Panel>
         <Label heading>Bodyweight</Label>
         <Label>{bodyweight
-          ? describeRecordedWeight(bodyweight.weight, bodyweight.day, day)
+          ? describeRecordedWeight(bodyweight.weight, bodyweight.day, day, unit)
           : 'No bodyweight recorded by this date.'}</Label>
       </Panel>
       <Panel>

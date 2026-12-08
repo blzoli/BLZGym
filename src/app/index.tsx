@@ -80,7 +80,7 @@ export default function SelectWorkout() {
         return;
       }
       const [template, history] = await Promise.all([templateRequest, getSessions(db)]);
-      const previous = getPreviousExercises(history, template.map(({ name }) => name), workout.id);
+      const previous = getPreviousExercises(history, workout.id);
       setView({ type: 'session', workout, template, previous, startedAt: new Date().toISOString() });
     }, 'Could not open the workout. Try again.');
   }

@@ -86,10 +86,11 @@ function readWorkout(value: unknown, path: string): BackupWorkout {
   const positions = list(doubleWeightPositions, `${path}.doubleWeightPositions`, (value, path) => numberInRange(value, path, 0, names.length - 1, true));
   const notes = recommendations === undefined ? undefined : list(recommendations, `${path}.recommendations`, (value, path) => {
     if (value === null) return null;
-    const { recommendedSets, recommendedReps } = record(value, path);
+    const { recommendedSets, recommendedReps, setupInstructions } = record(value, path);
     return {
       recommendedSets: recommendedSets === undefined ? undefined : text(recommendedSets, `${path}.recommendedSets`, true),
       recommendedReps: recommendedReps === undefined ? undefined : text(recommendedReps, `${path}.recommendedReps`, true),
+      setupInstructions: setupInstructions === undefined ? undefined : text(setupInstructions, `${path}.setupInstructions`, true),
     };
   });
   if (notes && notes.length !== names.length) invalid(`${path}.recommendations`, 'expected one entry per exercise');
@@ -104,10 +105,11 @@ function readWorkout(value: unknown, path: string): BackupWorkout {
 function readSession(value: unknown, path: string): BackupSession {
   const { workoutId = null, name, startedAt, satisfaction = null, exercises } = record(value, path);
   const entries = list(exercises, `${path}.exercises`, (value, path) => {
-    const { name, comment = '', sets, doubleWeight = false } = record(value, path);
+    const { name, comment = '', sets, doubleWeight = false, templatePosition } = record(value, path);
     if (typeof doubleWeight !== 'boolean') invalid(`${path}.doubleWeight`, 'expected a boolean');
     return {
       name: text(name, `${path}.name`), comment: text(comment, `${path}.comment`, true), doubleWeight,
+      templatePosition: templatePosition == null ? templatePosition : numberInRange(templatePosition, `${path}.templatePosition`, 0, Number.MAX_SAFE_INTEGER, true),
       sets: list(sets, `${path}.sets`, (value, path) => {
         const { reps, weight = null, form = null } = record(value, path);
         return {
@@ -130,7 +132,7 @@ function readSession(value: unknown, path: string): BackupSession {
 function readExercise(value: unknown, path: string): SavedExercise {
   const input = record(value, path);
   const result: SavedExercise = { name: text(input.name, `${path}.name`) };
-  for (const key of ['target', 'equipment', 'bodyPart'] as const) {
+  for (const key of ['target', 'equipment', 'bodyPart', 'nickname'] as const) {
     if (input[key] !== undefined) result[key] = text(input[key], `${path}.${key}`, true);
   }
   for (const key of ['muscleGroups', 'secondaryMuscles', 'steps'] as const) {
@@ -175,6 +177,14 @@ export function parseBackup(source: string): Backup {
   }
   if (sessions.some(({ workoutId }) => workoutId !== null && !indexed.has(workoutId))) {
     throw new Error('Session workout IDs must refer to a workout in the backup.');
+  }
+  for (const [index, session] of sessions.entries()) {
+    const template = session.workoutId === null ? undefined : indexed.get(session.workoutId);
+    for (const [position, exercise] of session.exercises.entries()) {
+      if (exercise.templatePosition != null && template?.exercises[exercise.templatePosition] !== exercise.name) {
+        invalid(`Backup.sessions[${index}].exercises[${position}].templatePosition`, 'expected a matching workout exercise');
+      }
+    }
   }
   return { format: backupFormat, version: 1, workouts, sessions, exercises, bodyWeights };
 }

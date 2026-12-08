@@ -1,10 +1,18 @@
 import type { Session, SessionExercise, SessionSet } from '@/database';
+import { formatWeightInput, type WeightUnit } from '@/weight-units';
 
-export function describeSets(sets: SessionSet[]) {
-  return sets.map(({ reps, weight, form }) => {
-    const result = weight === null ? `${reps} reps` : `${reps} reps × ${weight} kg`;
-    return form == null ? result : `${result} (form ${form}/5)`;
-  });
+export function describeSets(sets: SessionSet[], unit: WeightUnit = 'kg') {
+  return sets.map(({ reps, weight }) => weight === null ? `${reps} reps` : `${formatWeightInput(weight, unit)} ${unit} x ${reps}`);
+}
+
+export function describePreviousSets(sets: SessionSet[], unit: WeightUnit = 'kg') {
+  const groups: { weight: number | null; reps: number[] }[] = [];
+  for (const { weight, reps } of sets) {
+    const group = groups.at(-1);
+    if (group && group.weight === weight) group.reps.push(reps);
+    else groups.push({ weight, reps: [reps] });
+  }
+  return groups.map(({ weight, reps }) => `${weight === null ? 'Reps only' : `${formatWeightInput(weight, unit)} ${unit}`} - ${reps.join('-')}`);
 }
 
 const formMultipliers = { 1: 0.9, 2: 0.95, 3: 1, 4: 1.05, 5: 1.1 };
@@ -22,21 +30,18 @@ export function estimateSetStrength({ reps, weight, form }: SessionSet, doubleWe
   return effectiveWeight(weight, doubleWeight) * (1 + reps / 30) * formMultiplier(form);
 }
 
-export function getPreviousExercises(sessions: Session[], names: string[], workoutId: number) {
+export function getPreviousExercises(sessions: Session[], workoutId: number) {
   // History is newest first. Both maps can point to the same exercise entry when the sources match.
-  const remaining = new Set(names);
   const latest = new Map<string, SessionExercise>();
   const sameWorkout = new Map<string, SessionExercise>();
   for (const session of sessions) {
     for (const exercise of session.exercises) {
-      if (!remaining.has(exercise.name) || (exercise.sets.length === 0 && !exercise.comment)) continue;
+      if (exercise.sets.length === 0 && !exercise.comment) continue;
       if (!latest.has(exercise.name)) latest.set(exercise.name, exercise);
       if (session.workoutId === workoutId && !sameWorkout.has(exercise.name)) {
         sameWorkout.set(exercise.name, exercise);
       }
-      if (latest.has(exercise.name) && sameWorkout.has(exercise.name)) remaining.delete(exercise.name);
     }
-    if (remaining.size === 0) break;
   }
   return { latest, sameWorkout };
 }
