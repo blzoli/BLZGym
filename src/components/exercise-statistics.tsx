@@ -8,6 +8,8 @@ import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { appColors as colors, listGap } from '@/constants/theme';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
+import { describeWeight, formatWeightNumber } from '@/weight-units';
 import { getExerciseProgress, type ExerciseProgress } from '@/session-progress';
 
 const statisticsPreviews = new WeakMap<SQLiteDatabase, [string, ExerciseProgress[]][]>();
@@ -54,6 +56,7 @@ function ExerciseStats({ name, series, expanded, onPress }: {
   expanded: boolean;
   onPress: () => void;
 }) {
+  const { unit } = useWeightUnit();
   const first = series[0];
   const latest = series[series.length - 1];
   // Older sessions without a weight still contribute to rep statistics.
@@ -69,7 +72,7 @@ function ExerciseStats({ name, series, expanded, onPress }: {
           <View style={[styles.summary, styles.rowSummary]}>
             <ExerciseLabel name={name} />
             {latestWeight !== undefined && (
-              <Text variant="titleSmall">Latest logged weight {formatNumber(latestWeight)} kg</Text>
+              <Text variant="titleSmall">Latest logged weight {describeWeight(latestWeight, unit)}</Text>
             )}
             <Text variant="bodySmall" style={summaryColor}>
               {series.length} {series.length === 1 ? 'session' : 'sessions'} · Latest {latest.totalReps} total reps · Best set {latest.bestSet}
@@ -82,9 +85,9 @@ function ExerciseStats({ name, series, expanded, onPress }: {
         <View style={styles.details}>
           {latestWeight !== undefined && (
             <>
-              <Label>Heaviest set · {formatNumber(bestWeight)} kg</Label>
+              <Label>Heaviest set · {describeWeight(bestWeight, unit)}</Label>
               {weights.length > 1 && (
-                <Label>Weight since first weighted session · {formatChange(latestWeight - weights[0])} kg</Label>
+                <Label>Weight since first weighted session · {latestWeight > weights[0] ? '+' : ''}{formatWeightNumber(latestWeight - weights[0], unit)} {unit}</Label>
               )}
             </>
           )}
@@ -98,8 +101,8 @@ function ExerciseStats({ name, series, expanded, onPress }: {
           {series.slice(-12).reverse().map((point) => (
             <Panel key={point.sessionId} inset>
               <Label>{new Date(point.date).toLocaleDateString()}</Label>
-              {point.heaviestWeight !== null && <Label>Heaviest set · {formatNumber(point.heaviestWeight)} kg</Label>}
-              {point.estimated1RM !== null && <Label>Estimated 1RM · {formatNumber(point.estimated1RM)} kg</Label>}
+              {point.heaviestWeight !== null && <Label>Heaviest set · {describeWeight(point.heaviestWeight, unit)}</Label>}
+              {point.estimated1RM !== null && <Label>Estimated 1RM · {describeWeight(point.estimated1RM, unit)}</Label>}
               <Text variant="bodyMedium" style={summaryColor}>
                 {point.totalReps} total reps · {point.sets} {point.sets === 1 ? 'set' : 'sets'} · Best set {point.bestSet}
               </Text>

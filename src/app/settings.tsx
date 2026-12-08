@@ -7,11 +7,14 @@ import DiscardedWorkouts from '@/components/discarded-workouts';
 import { Label, NavigationRow, Panel, Screen } from '@/components/workout-ui';
 import { setBodyDiagram, type BodyDiagram } from '@/database';
 import { useBodyDiagram } from '@/hooks/use-body-diagram';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
+import type { WeightUnit } from '@/weight-units';
 
 export default function Settings() {
   const [showDiscarded, setShowDiscarded] = useState(false);
   const db = useSQLiteContext();
   const { diagram, loading, error, refresh } = useBodyDiagram();
+  const weightUnit = useWeightUnit();
   const [pending, setPending] = useState<BodyDiagram>();
   const [saveError, setSaveError] = useState(false);
 
@@ -46,8 +49,20 @@ export default function Settings() {
         {error && <Label>Could not load the diagram preference.</Label>}
         {saveError && <Label>Could not save the diagram preference.</Label>}
       </Panel>
-      <NavigationRow title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
+      <Panel>
+        <Label heading>Weight unit</Label>
+        <SegmentedButtons<WeightUnit>
+          value={weightUnit.unit}
+          onValueChange={(unit) => { void weightUnit.changeUnit(unit); }}
+          buttons={[
+            { value: 'kg', label: 'kg', accessibilityLabel: 'Kilograms', disabled: weightUnit.busy },
+            { value: 'lbs', label: 'lbs', accessibilityLabel: 'Pounds', disabled: weightUnit.busy },
+          ]}
+        />
+        {weightUnit.error && <Label>{weightUnit.error}</Label>}
+      </Panel>
       <DataBackup />
+      <NavigationRow title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
     </Screen>
   );
 }

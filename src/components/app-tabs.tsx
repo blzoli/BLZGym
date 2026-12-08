@@ -21,6 +21,10 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>Manage</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="square.grid.2x2" md="dashboard_customize" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="body">
+        <NativeTabs.Trigger.Label>Body</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="figure.stand" md="accessibility_new" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="progress">
         <NativeTabs.Trigger.Label>Progress</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />

@@ -4,7 +4,7 @@ import { Platform, ScrollView, StyleSheet, View, type ButtonProps, type StylePro
 import { Button as PaperButton, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { appColors as colors, listGap } from '@/constants/theme';
+import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 
 export function Screen({ title, headerAction, children }: PropsWithChildren<{ title: string | ReactElement; headerAction?: ReactNode }>) {
   return (
@@ -59,25 +59,65 @@ export function DropdownChevron({ expanded }: { expanded: boolean }) {
   );
 }
 
-export function NavigationRow({ title, onPress, expanded }: { title: string; onPress: () => void; expanded?: boolean }) {
+export function DoubleWeightField({ name, label, checked, disabled, onPress }: {
+  name: string;
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   return (
-    <Panel flush>
-      <TouchableRipple accessibilityRole="button" accessibilityLabel={title} accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress}>
+    <TouchableRipple
+      accessibilityLabel={`${label} for ${name}`}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={onPress}>
+      <View style={styles.checkboxRow}>
+        <View style={styles.checkbox}>{checked && <Text maxFontSizeMultiplier={1} style={styles.checkmark}>✓</Text>}</View>
+        <View style={styles.checkboxLabel}><Label>{label}</Label></View>
+      </View>
+    </TouchableRipple>
+  );
+}
+
+export function NavigationRow({ title, onPress, expanded, action }: { title: string; onPress: () => void; expanded?: boolean; action?: ReactNode }) {
+  const arrow = (
+    <SymbolView
+      name={{
+        ios: expanded ? 'chevron.down' : 'chevron.right',
+        android: expanded ? 'keyboard_arrow_down' : 'chevron_right',
+        web: expanded ? 'keyboard_arrow_down' : 'chevron_right',
+      }}
+      tintColor={colors.textSecondary}
+      size={24}
+      accessible={false}
+      importantForAccessibility="no"
+    />
+  );
+  return (
+    <Panel flush style={action ? styles.navigationWithAction : undefined}>
+      <TouchableRipple
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={expanded === undefined ? undefined : { expanded }}
+        onPress={onPress}
+        style={action ? styles.navigationPrimary : undefined}>
         <View style={styles.navigationRow}>
           <View style={styles.navigationLabel}><Label>{title}</Label></View>
-          <SymbolView
-            name={{
-              ios: expanded ? 'chevron.down' : 'chevron.right',
-              android: expanded ? 'keyboard_arrow_down' : 'chevron_right',
-              web: expanded ? 'keyboard_arrow_down' : 'chevron_right',
-            }}
-            tintColor={colors.textSecondary}
-            size={24}
-            accessible={false}
-            importantForAccessibility="no"
-          />
+          {!action && arrow}
         </View>
       </TouchableRipple>
+      {action}
+      {action && (
+        <TouchableRipple
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${title}`}
+          onPress={onPress}
+          style={styles.navigationArrow}>
+          {arrow}
+        </TouchableRipple>
+      )}
     </Panel>
   );
 }
@@ -127,6 +167,13 @@ export function RemoveButton({ label, onPress }: { label: string; onPress: () =>
 const styles = StyleSheet.create({
   navigationRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: listGap },
   navigationLabel: { flex: 1 },
+  navigationWithAction: { flexDirection: 'row', alignItems: 'center', gap: 0, paddingRight: listGap },
+  navigationPrimary: { flex: 1 },
+  navigationArrow: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  checkboxRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: listGap },
+  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: workoutAccent, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
+  checkboxLabel: { flex: 1 },
+  checkmark: { color: workoutAccent, fontWeight: '700', fontSize: 14, lineHeight: 18 },
   screen: { flex: 1 },
   content: { gap: listGap, padding: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { paddingRight: 100 },

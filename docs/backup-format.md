@@ -16,7 +16,7 @@ Backups exported before the app was renamed can still be imported.
       "name": "Upper body",
       "exercises": ["Dumbbell press"],
       "doubleWeightPositions": [0],
-      "recommendations": [{ "recommendedSets": "3 working sets", "recommendedReps": "8–12 reps" }],
+      "recommendations": [{ "recommendedSets": "3 working sets", "recommendedReps": "8–12 reps", "setupInstructions": "Seat at notch 4" }],
       "active": true,
       "color": "#88C8F8",
       "forkedFromWorkoutId": null
@@ -32,6 +32,7 @@ Backups exported before the app was renamed can still be imported.
         {
           "name": "Dumbbell press",
           "doubleWeight": true,
+          "templatePosition": 0,
           "comment": "Last set felt strong.",
           "sets": [
             { "reps": 10, "weight": 20, "form": 4 },
@@ -44,6 +45,7 @@ Backups exported before the app was renamed can still be imported.
   "exercises": [
     {
       "name": "Dumbbell press",
+      "nickname": "Chest press",
       "target": "pectorals",
       "equipment": "dumbbell",
       "bodyPart": "chest",
@@ -65,9 +67,9 @@ Backups exported before the app was renamed can still be imported.
 | Backup | `format` must be `"blzgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
 | Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. `doubleWeightPositions` lists zero-based exercise positions and defaults to an empty array. |
 | Session | A `name`, UTC `startedAt` timestamp ending in `Z`, and at least one exercise entry. | `workoutId` and `satisfaction` default to `null`. Satisfaction is a whole number from 1 to 10 when supplied. |
-| Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. |
+| Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. `templatePosition` is a zero-based position in the linked workout and must match the exercise name. Use `null` for session-only or unlinked exercises. When omitted in an older backup, the importer infers the position if the row matches the linked template at that position. |
 | Set | `reps` is a non-negative whole number. | `weight` is the entered weight in kilograms, before doubling. `form` is an integer from 1 to 5. Both default to `null`. |
-| Saved exercise | A `name`. | `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
+| Saved exercise | A `name`. | `nickname`, `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
 | Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a positive `weight` in kilograms. | |
 
 Workout IDs are references within the file. A non-null `workoutId` or
@@ -76,16 +78,21 @@ cannot form a cycle.
 
 A workout can include a `recommendations` array with one entry per exercise,
 in the same order. Each entry is `null` or an object with optional
-`recommendedSets` and `recommendedReps` strings.
+`recommendedSets`, `recommendedReps`, and `setupInstructions` strings.
 
 ## How import merges data
 
 - Workouts with the same exact name, ordered exercise list, and double-weight
-  settings are reused.
+  settings are reused, including their local recommendations and setup instructions.
+  When double-weight settings differ, the importer can reuse a uniquely matching
+  workout with the same name and exercise order if a recorded session overlaps.
+  The local double-weight settings take precedence.
 - A session without a workout ID is linked if its name and ordered exercise
   list and double-weight settings match a workout. Otherwise it is stored
   without a template link.
-- Identical sessions are skipped. Existing custom exercise details and
-  same-day bodyweights take precedence.
+- Identical sessions are skipped after resolving linked exercise flags against
+  the matched template. A stored nickname takes precedence, including an
+  explicitly cleared nickname. An imported nickname can fill an absent one.
+  Existing exercise details and same-day bodyweights take precedence.
 - Progress photos, photo links, drafts, soreness records, and app settings
   stay on the original device.

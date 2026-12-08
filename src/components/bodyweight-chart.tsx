@@ -6,6 +6,8 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import type { BodyWeight } from '@/database';
+import { useWeightUnit } from '@/hooks/use-weight-unit';
+import { describeWeight, formatWeightNumber, weightUnitNames, type WeightUnit } from '@/weight-units';
 import { dayKey } from '@/progress-calendar';
 
 const height = 180;
@@ -33,6 +35,7 @@ function isDate(value: string) {
 }
 
 export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) {
+  const { unit } = useWeightUnit();
   const [width, setWidth] = useState(0);
   const [range, setRange] = useState<DateRange | null>(() => recentRange());
   const [draft, setDraft] = useState<DateRange | null>(null);
@@ -95,12 +98,13 @@ export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) 
                 <WeightPlot
                   key={range ? `${range.from}/${range.to}` : 'all'}
                   weights={visible}
+                  unit={unit}
                   width={width}
                   first={range?.from ?? first.day}
                   last={range?.to ?? last.day}
                 />
               )}
-              <Label>Latest {latest.weight.toLocaleString()} kg</Label>
+              <Label>Latest {describeWeight(latest.weight, unit)}</Label>
             </View>
           ) : <Label>No bodyweight recorded in this range.</Label>}
         </>
@@ -115,7 +119,7 @@ function dateLabel(day: string) {
   });
 }
 
-function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; width: number; first: string; last: string }) {
+function WeightPlot({ weights, width, first, last, unit }: { weights: BodyWeight[]; width: number; first: string; last: string; unit: WeightUnit }) {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const start = Date.parse(first);
   const duration = (Date.parse(last) - start) / dayMs;
@@ -133,12 +137,12 @@ function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; wi
   const selected = points.find(({ day }) => day === selectedDay);
 
   return (
-    <View accessibilityLabel="Bodyweight in kilograms by date">
+    <View accessibilityLabel={`Bodyweight in ${weightUnitNames[unit]} by date`}>
       <Svg width={width} height={height} accessible={false} pointerEvents="none">
-        <SvgText x={left - 8} y={10} textAnchor="end" fill={colors.textSecondary} fontSize={11}>kg</SvgText>
+        <SvgText x={left - 8} y={10} textAnchor="end" fill={colors.textSecondary} fontSize={11}>{unit}</SvgText>
         {[high, (high + low) / 2, low].map((tick) => (
           <SvgText key={tick} x={left - 8} y={y(tick) + 4} textAnchor="end" fill={colors.textSecondary} fontSize={11}>
-            {tick.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            {formatWeightNumber(tick, unit, 2)}
           </SvgText>
         ))}
         <Line x1={left} y1={top} x2={left} y2={bottom} stroke={colors.textSecondary} />
@@ -152,7 +156,7 @@ function WeightPlot({ weights, width, first, last }: { weights: BodyWeight[]; wi
         <Pressable
           key={point.day}
           accessibilityRole="button"
-          accessibilityLabel={`${dateLabel(point.day)}, ${point.weight.toLocaleString()} kilograms`}
+          accessibilityLabel={`${dateLabel(point.day)}, ${formatWeightNumber(point.weight, unit)} ${weightUnitNames[unit]}`}
           accessibilityState={{ selected: point.day === selectedDay }}
           onPress={() => setSelectedDay((current) => current === point.day ? null : point.day)}
           style={[styles.pointTarget, { left: point.x - pointTargetSize / 2, top: point.y - pointTargetSize / 2 }]}

@@ -63,8 +63,14 @@ export async function loadCustomExercises(db: SQLiteDatabase) {
 }
 
 export function getExerciseCatalog(savedExercises: SavedExercise[]): ExerciseEntry[] {
-  const custom = savedExercises.map((exercise) => ({ ...exercise, id: `custom:${exercise.name}` }));
-  return [...catalog.exercises, ...custom].sort((a, b) => {
+  const nicknames = new Map(savedExercises.map(({ name, nickname }) => [name.toLowerCase(), nickname]));
+  const bundled = catalog.exercises.map((exercise) => {
+    const nickname = nicknames.get(exercise.name.toLowerCase());
+    return nickname ? { ...exercise, nickname } : exercise;
+  });
+  const custom = savedExercises.filter(({ name }) => !isBundledExercise(name))
+    .map((exercise) => ({ ...exercise, id: `custom:${exercise.name}` }));
+  return [...bundled, ...custom].sort((a, b) => {
     const aRank = commonExerciseOrder.get(a.name) ?? commonExerciseOrder.size;
     const bRank = commonExerciseOrder.get(b.name) ?? commonExerciseOrder.size;
     return aRank - bRank || a.name.localeCompare(b.name);
@@ -75,7 +81,7 @@ export function searchExercises(exercises: ExerciseEntry[], query: string, mode:
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return exercises;
   return exercises.filter((exercise) => {
-    const name = mode === 'muscle' ? '' : exercise.name.toLowerCase();
+    const name = mode === 'muscle' ? '' : [exercise.name, exercise.nickname].join(' ').toLowerCase();
     const muscles = mode === 'name' ? '' : getMuscleSearchText(exercise);
     return terms.every((term) => name.includes(term) || muscles.includes(term));
   });

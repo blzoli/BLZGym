@@ -25,6 +25,14 @@ export default function WorkoutRecommendationFields({ value, label, disabled, on
         multiline
         onChangeText={(recommendedReps) => onChange({ recommendedReps })}
       />
+      <Field
+        label="Machine setup instructions (optional)"
+        accessibilityLabel={`Machine setup instructions for ${label}`}
+        value={value.setupInstructions ?? ''}
+        editable={!disabled}
+        multiline
+        onChangeText={(setupInstructions) => onChange({ setupInstructions })}
+      />
     </>
   );
 }

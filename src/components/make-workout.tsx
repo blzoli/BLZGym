@@ -1,14 +1,12 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { TouchableRipple } from 'react-native-paper';
+import { Text } from 'react-native';
 
 import ExerciseBrowser from '@/components/exercise-browser';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import WorkoutRecommendationFields from '@/components/workout-recommendation-fields';
-import { Button, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
+import { Button, DoubleWeightField, ExerciseLabel, Field, Label, Panel, RemoveButton, Screen } from '@/components/workout-ui';
 import { saveWorkout, type SplitWorkout, type WorkoutExercise } from '@/database';
-import { listGap, workoutAccent } from '@/constants/theme';
 import { useAndroidBack } from '@/hooks/use-android-back';
 
 type Props = {
@@ -75,18 +73,14 @@ export default function MakeWorkout({ onClose, onSaved, source, initialExercises
             onChange={(change) => setExercises((current) => current.map((item) =>
               item.id === exercise.id ? { ...item, ...change } : item))}
           />
-          <TouchableRipple
-            accessibilityLabel={`Double weight count for ${exercise.name}`}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: exercise.doubleWeight, disabled: busy }}
+          <DoubleWeightField
+            name={exercise.name}
+            label="Double weight count"
+            checked={exercise.doubleWeight}
             disabled={busy}
             onPress={() => setExercises((current) => current.map((item) =>
-              item.id === exercise.id ? { ...item, doubleWeight: !item.doubleWeight } : item))}>
-            <View style={styles.checkboxRow}>
-              <View style={styles.checkbox}><Text style={styles.checkmark}>{exercise.doubleWeight ? '✓' : ''}</Text></View>
-              <Label>Double weight count</Label>
-            </View>
-          </TouchableRipple>
+              item.id === exercise.id ? { ...item, doubleWeight: !item.doubleWeight } : item))}
+          />
           {!busy && (
             <RemoveButton label={`Remove ${exercise.name}, exercise ${index + 1}`} onPress={() => setExercises((current) => current.filter((item) => item.id !== exercise.id))} />
           )}
@@ -101,9 +95,3 @@ export default function MakeWorkout({ onClose, onSaved, source, initialExercises
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  checkboxRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: listGap },
-  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: workoutAccent, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
-  checkmark: { color: workoutAccent, fontWeight: '700' },
-});

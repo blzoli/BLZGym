@@ -1,9 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { WeightUnit } from '@/weight-units';
+
 // Workouts are reusable templates. Sessions store their own snapshots of names and sets.
 export type Workout = { id: number; name: string };
 export type SplitWorkout = Workout & { active: number; color: string | null; forkedFromName: string | null; forkedFromWorkoutId: number | null };
 export type ExerciseDetails = {
+  nickname?: string;
   target?: string;
   equipment?: string;
   bodyPart?: string;
@@ -13,10 +16,10 @@ export type ExerciseDetails = {
 };
 export type SavedExercise = ExerciseDetails & { name: string };
 export type FormRating = 1 | 2 | 3 | 4 | 5;
-export type WorkoutRecommendations = { recommendedSets?: string; recommendedReps?: string };
+export type WorkoutRecommendations = { recommendedSets?: string; recommendedReps?: string; setupInstructions?: string };
 export type WorkoutExercise = { name: string; doubleWeight: boolean } & WorkoutRecommendations;
 export type SessionSet = { reps: number; weight: number | null; form?: FormRating | null };
-export type SessionExercise = { name: string; comment: string; doubleWeight?: boolean; sets: SessionSet[] };
+export type SessionExercise = { name: string; comment: string; doubleWeight?: boolean; templatePosition?: number | null; sets: SessionSet[] };
 export type Session = {
   id: number;
   workoutId: number | null;
@@ -35,10 +38,12 @@ export type MuscleSoreness = { day: string; muscle: string; level: SorenessLevel
 export type BodyDiagram = 'male' | 'female';
 export type LoggedExercise = { name: string; startedAt: string };
 export type DraftExerciseInput = WorkoutRecommendations & {
+  templatePosition?: number | null;
   name: string;
   comment: string;
   doubleWeight?: boolean;
-  sets: { reps: string; weight: string | null; form?: FormRating | null }[];
+  // Numeric weights are kilograms. Strings retain legacy or unfinished editor input.
+  sets: { reps: string; weight: number | string | null; form?: FormRating | null }[];
 };
 type DiscardedInput = {
   workoutId: number;
@@ -78,6 +83,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       double_weight INTEGER NOT NULL DEFAULT 0 CHECK (double_weight IN (0, 1)),
       recommended_sets TEXT,
       recommended_reps TEXT,
+      setup_instructions TEXT,
       PRIMARY KEY (workout_id, position)
     );
     CREATE TABLE IF NOT EXISTS sessions (
@@ -121,6 +127,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       name TEXT NOT NULL,
       comment TEXT,
       double_weight INTEGER NOT NULL DEFAULT 0 CHECK (double_weight IN (0, 1)),
+      template_position INTEGER CHECK (template_position >= 0),
       UNIQUE (session_id, position)
     );
     CREATE TABLE IF NOT EXISTS session_sets (
@@ -158,6 +165,24 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   }
   if (!templateColumns.some(({ name }) => name === 'recommended_reps')) {
     await db.execAsync('ALTER TABLE workout_exercises ADD COLUMN recommended_reps TEXT');
+  }
+  if (!templateColumns.some(({ name }) => name === 'setup_instructions')) {
+    await db.execAsync('ALTER TABLE workout_exercises ADD COLUMN setup_instructions TEXT');
+  }
+  const sessionExerciseColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(session_exercises)');
+  if (!sessionExerciseColumns.some(({ name }) => name === 'template_position')) {
+    await db.withExclusiveTransactionAsync(async (txn) => {
+      await txn.execAsync(`
+        ALTER TABLE session_exercises ADD COLUMN template_position INTEGER CHECK (template_position >= 0);
+        UPDATE session_exercises AS logged SET template_position = position
+        WHERE EXISTS (
+          SELECT 1 FROM sessions s
+          JOIN workout_exercises we ON we.workout_id = s.workout_id AND we.position = logged.position
+          JOIN exercises e ON e.id = we.exercise_id AND e.name = logged.name
+          WHERE s.id = logged.session_id
+        );
+      `);
+    });
   }
   const workoutColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(workouts)');
   if (!workoutColumns.some(({ name }) => name === 'color')) {
@@ -223,9 +248,9 @@ export async function insertWorkout(
   for (const [position, exercise] of exercises.entries()) {
     await db.runAsync('INSERT INTO exercises (name) VALUES (?) ON CONFLICT(name) DO NOTHING', exercise.name);
     await db.runAsync(
-      'INSERT INTO workout_exercises (workout_id, position, exercise_id, double_weight, recommended_sets, recommended_reps) SELECT ?, ?, id, ?, ?, ? FROM exercises WHERE name = ?',
+      'INSERT INTO workout_exercises (workout_id, position, exercise_id, double_weight, recommended_sets, recommended_reps, setup_instructions) SELECT ?, ?, id, ?, ?, ?, ? FROM exercises WHERE name = ?',
       lastInsertRowId, position, Number(exercise.doubleWeight), exercise.recommendedSets?.trim() || null,
-      exercise.recommendedReps?.trim() || null, exercise.name,
+      exercise.recommendedReps?.trim() || null, exercise.setupInstructions?.trim() || null, exercise.name,
     );
   }
   return lastInsertRowId;
@@ -246,18 +271,30 @@ export async function setWorkoutColor(db: SQLiteDatabase, id: number, color: str
   await db.runAsync('UPDATE workouts SET color = ? WHERE id = ?', color, id);
 }
 
-export async function updateWorkoutDetails(db: SQLiteDatabase, id: number, name: string, template: WorkoutExercise[]) {
+export async function updateWorkoutDetails(
+  db: SQLiteDatabase, id: number, name: string, template: WorkoutExercise[],
+  nicknameChanges?: ReadonlyMap<string, string>,
+) {
   await db.withExclusiveTransactionAsync(async (txn) => {
     const updated = await txn.runAsync('UPDATE workouts SET name = ? WHERE id = ?', name, id);
     if (!updated.changes) throw new Error('The workout no longer exists.');
     // Update snapshots by workout ID so duplicate names and forks retain their own identity.
     await txn.runAsync('UPDATE sessions SET name = ? WHERE workout_id = ?', name, id);
-    for (const [position, { name: exercise, recommendedSets, recommendedReps }] of template.entries()) {
+    for (const [position, { name: exercise, recommendedSets, recommendedReps, setupInstructions, doubleWeight }] of template.entries()) {
       const result = await txn.runAsync(
-        'UPDATE workout_exercises SET recommended_sets = ?, recommended_reps = ? WHERE workout_id = ? AND position = ? AND exercise_id = (SELECT id FROM exercises WHERE name = ?)',
-        recommendedSets?.trim() || null, recommendedReps?.trim() || null, id, position, exercise,
+        'UPDATE workout_exercises SET recommended_sets = ?, recommended_reps = ?, setup_instructions = ?, double_weight = ? WHERE workout_id = ? AND position = ? AND exercise_id = (SELECT id FROM exercises WHERE name = ?)',
+        recommendedSets?.trim() || null, recommendedReps?.trim() || null, setupInstructions?.trim() || null, Number(doubleWeight), id, position, exercise,
       );
       if (!result.changes) throw new Error('The workout template changed. Reopen it and try again.');
+    }
+    const exerciseNames = new Set(template.map(({ name }) => name));
+    for (const [exercise, nickname] of nicknameChanges ?? []) {
+      if (!exerciseNames.has(exercise)) throw new Error('The exercise is no longer in the workout.');
+      await txn.runAsync(`
+        INSERT INTO custom_exercise_details (exercise_id, details)
+        SELECT id, json_object('nickname', ?) FROM exercises WHERE name = ?
+        ON CONFLICT(exercise_id) DO UPDATE SET details = json_patch(custom_exercise_details.details, excluded.details)
+      `, nickname.trim(), exercise);
     }
   });
 }
@@ -305,14 +342,15 @@ export async function saveCustomExercise(
 }
 
 export async function getWorkoutExercises(db: SQLiteDatabase, workoutId: number) {
-  const rows = await db.getAllAsync<{ name: string; doubleWeight: number; recommendedSets: string | null; recommendedReps: string | null }>(`
+  const rows = await db.getAllAsync<{ name: string; doubleWeight: number; recommendedSets: string | null; recommendedReps: string | null; setupInstructions: string | null }>(`
     SELECT exercises.name, workout_exercises.double_weight AS doubleWeight,
-           recommended_sets AS recommendedSets, recommended_reps AS recommendedReps FROM workout_exercises
+           recommended_sets AS recommendedSets, recommended_reps AS recommendedReps, setup_instructions AS setupInstructions FROM workout_exercises
     JOIN exercises ON exercises.id = workout_exercises.exercise_id
     WHERE workout_id = ? ORDER BY position
   `, workoutId);
-  return rows.map(({ name, doubleWeight, recommendedSets, recommendedReps }) => ({
+  return rows.map(({ name, doubleWeight, recommendedSets, recommendedReps, setupInstructions }) => ({
     name, doubleWeight: Boolean(doubleWeight), recommendedSets: recommendedSets ?? undefined, recommendedReps: recommendedReps ?? undefined,
+    setupInstructions: setupInstructions ?? undefined,
   }));
 }
 
@@ -342,8 +380,8 @@ export async function saveSession(
 export async function insertSessionExercises(db: SQLiteDatabase, sessionId: number, exercises: SessionExercise[]) {
   for (const [position, exercise] of exercises.entries()) {
     const result = await db.runAsync(
-      'INSERT INTO session_exercises (session_id, position, name, comment, double_weight) VALUES (?, ?, ?, ?, ?)',
-      sessionId, position, exercise.name, exercise.comment || null, Number(exercise.doubleWeight ?? false),
+      'INSERT INTO session_exercises (session_id, position, name, comment, double_weight, template_position) VALUES (?, ?, ?, ?, ?, ?)',
+      sessionId, position, exercise.name, exercise.comment || null, Number(exercise.doubleWeight ?? false), exercise.templatePosition ?? null,
     );
     for (const [setPosition, { reps, weight, form }] of exercise.sets.entries()) {
       await db.runAsync(
@@ -431,6 +469,18 @@ export async function setBodyDiagram(db: SQLiteDatabase, diagram: BodyDiagram) {
   `, diagram);
 }
 
+export async function getWeightUnit(db: SQLiteDatabase): Promise<WeightUnit> {
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key = 'weight_unit'");
+  return row?.value === 'lbs' ? 'lbs' : 'kg';
+}
+
+export async function setWeightUnit(db: SQLiteDatabase, unit: WeightUnit) {
+  await db.runAsync(`
+    INSERT INTO app_settings (key, value) VALUES ('weight_unit', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `, unit);
+}
+
 export function getLoggedExercises(db: SQLiteDatabase) {
   return db.getAllAsync<LoggedExercise>(`
     SELECT DISTINCT e.name, s.started_at AS startedAt
@@ -453,11 +503,13 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
   const rows = await db.getAllAsync<{
     id: number; workoutId: number | null; name: string; startedAt: string; exerciseId: number;
     exerciseName: string; comment: string | null; reps: number | null; weight: number | null;
-    doubleWeight: number; form: FormRating | null;
+    doubleWeight: number; templatePosition: number | null; form: FormRating | null;
     satisfaction: number | null; bodyWeight: number | null; bodyWeightDay: string | null; forkedFromWorkoutId: number | null;
   }>(`
     SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, e.id AS exerciseId,
-           e.name AS exerciseName, e.comment, e.double_weight AS doubleWeight, t.reps, t.weight, t.form, s.satisfaction,
+           e.name AS exerciseName, e.comment, e.template_position AS templatePosition,
+           COALESCE(CASE WHEN template_exercise.name = e.name THEN template.double_weight END, e.double_weight) AS doubleWeight,
+           t.reps, t.weight, t.form, s.satisfaction,
            w.forked_from_workout_id AS forkedFromWorkoutId,
            bw.weight AS bodyWeight, bw.day AS bodyWeightDay
     FROM sessions s
@@ -466,6 +518,8 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
       SELECT MAX(day) FROM body_weights WHERE day <= date(s.started_at, 'localtime')
     )
     JOIN session_exercises e ON e.session_id = s.id
+    LEFT JOIN workout_exercises template ON template.workout_id = s.workout_id AND template.position = e.template_position
+    LEFT JOIN exercises template_exercise ON template_exercise.id = template.exercise_id
     LEFT JOIN session_sets t ON t.session_exercise_id = e.id
     ORDER BY s.started_at DESC, s.id DESC, e.position, t.position
   `);
@@ -484,7 +538,7 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
     }
     let exercise = exercises.get(row.exerciseId);
     if (!exercise) {
-      exercise = { name: row.exerciseName, comment: row.comment ?? '', doubleWeight: Boolean(row.doubleWeight), sets: [] };
+      exercise = { name: row.exerciseName, comment: row.comment ?? '', doubleWeight: Boolean(row.doubleWeight), templatePosition: row.templatePosition, sets: [] };
       exercises.set(row.exerciseId, exercise);
       session.exercises.push(exercise);
     }

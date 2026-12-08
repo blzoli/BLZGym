@@ -6,7 +6,7 @@ import { Text } from 'react-native-paper';
 import SessionForm from '@/components/session-form';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors } from '@/constants/theme';
-import { getDiscardedSessions, getSessions, type DiscardedSession } from '@/database';
+import { getDiscardedSessions, getSessions, getWorkoutExercises, type DiscardedSession, type WorkoutExercise } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { getPreviousExercises } from '@/session-progress';
@@ -21,6 +21,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
   const pending = useRef(false);
   const [resumed, setResumed] = useState<{
     draft: DiscardedSession;
+    template: WorkoutExercise[];
     previous: ReturnType<typeof getPreviousExercises>;
   } | null>(null);
   useAndroidBack(!resumed, () => { if (!pending.current) onBack(); });
@@ -31,9 +32,9 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
     setOpening(true);
     setOpenError('');
     try {
-      const names = draft.exercises.map(({ name }) => name);
-      const previous = getPreviousExercises(await getSessions(db), names, draft.workoutId);
-      setResumed({ draft, previous });
+      const [history, template] = await Promise.all([getSessions(db), getWorkoutExercises(db, draft.workoutId)]);
+      const previous = getPreviousExercises(history, draft.workoutId);
+      setResumed({ draft, previous, template });
     } catch {
       setOpenError('Could not open this draft. Try again.');
     } finally {
@@ -50,6 +51,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
         startedAt={draft.startedAt}
         previous={resumed.previous}
         discarded={draft}
+        template={resumed.template}
         onClose={async () => { await refresh(); setResumed(null); }}
       />
     );
