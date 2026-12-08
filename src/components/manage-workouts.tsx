@@ -1,16 +1,13 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
 import { useState } from 'react';
 
 import EditWorkout from '@/components/edit-workout';
 import { Button, Label, NavigationRow, Screen } from '@/components/workout-ui';
-import { getWorkouts, type SplitWorkout } from '@/database';
+import type { SplitWorkout } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
-import { useCachedList } from '@/hooks/use-cached-list';
-
-const previews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
+import { useWorkouts } from '@/hooks/use-workouts';
 
 export default function ManageWorkouts({ onClose }: { onClose: () => void }) {
-  const { items, loading, error, refresh } = useCachedList(getWorkouts, previews);
+  const { items, loading, error, refresh } = useWorkouts();
   const [selected, setSelected] = useState<SplitWorkout | null>(null);
   useAndroidBack(selected === null, onClose);
 

@@ -1,24 +1,18 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
 import { BodySilhouette } from 'react-native-body-parts-anatomy';
 import { Text } from 'react-native-paper';
 
 import { Label, Panel } from '@/components/workout-ui';
 import { appColors, listGap, workoutAccent } from '@/constants/theme';
-import { getBodyDiagram, type BodyDiagram, type SavedExercise } from '@/database';
-import { useCachedList } from '@/hooks/use-cached-list';
+import type { SavedExercise } from '@/database';
+import { useBodyDiagram } from '@/hooks/use-body-diagram';
 import { anatomyGroupsForTag } from '@/muscle-soreness';
 
-const diagramPreviews = new WeakMap<SQLiteDatabase, BodyDiagram[]>();
 const secondaryColor = '#88C8F8';
 const views = ['front', 'back'] as const;
 
-async function loadDiagram(db: SQLiteDatabase) {
-  return [await getBodyDiagram(db)];
-}
-
 export default function ExerciseMuscleDiagram({ exercise }: { exercise: SavedExercise }) {
-  const { items } = useCachedList(loadDiagram, diagramPreviews);
+  const { diagram } = useBodyDiagram();
   const primary = new Set<string>(anatomyGroupsForTag(exercise.target ?? ''));
   const secondary = new Set<string>((exercise.secondaryMuscles ?? []).flatMap(anatomyGroupsForTag));
   // Use broad custom tags when there are no diagram regions for the specific tags.
@@ -33,7 +27,7 @@ export default function ExerciseMuscleDiagram({ exercise }: { exercise: SavedExe
         {views.map((view) => (
           <View key={view} style={styles.side}>
             <BodySilhouette
-              gender={items[0] ?? 'male'}
+              gender={diagram}
               view={view}
               selectByGroup
               zoomable={false}

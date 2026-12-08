@@ -13,6 +13,8 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+*.keystore
 *.p8
 *.p12
 *.key
@@ -31,7 +33,21 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local signing credentials
+/credentials.json
+
+# Personal workout imports and backups
+/oldData/
+/imports/
+blzgym-backup-*.json
+blzgym-backup-*.txt
+zolgym-backup-*.json
+zolgym-backup-*.txt
 
 # typescript
 *.tsbuildinfo

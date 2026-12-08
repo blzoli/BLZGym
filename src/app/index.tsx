@@ -1,4 +1,4 @@
-import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,9 +10,9 @@ import SessionForm from '@/components/session-form';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import { Button, ExerciseLabel, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
-import { getSessions, getWorkoutExercises, getWorkouts, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
+import { getSessions, getWorkoutExercises, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
-import { useCachedList } from '@/hooks/use-cached-list';
+import { useWorkouts } from '@/hooks/use-workouts';
 import { getPreviousExercises } from '@/session-progress';
 
 // This tab owns navigation between the workout list, creation, and in-session form.
@@ -23,13 +23,11 @@ type WorkoutView =
   | { type: 'edit'; workout: SplitWorkout }
   | { type: 'session'; workout: SplitWorkout; template: WorkoutExercise[]; startedAt: string; previous: ReturnType<typeof getPreviousExercises> };
 
-const workoutPreviews = new WeakMap<SQLiteDatabase, SplitWorkout[]>();
-
 export default function SelectWorkout() {
   const db = useSQLiteContext();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const { items: workouts, complete, loading, error: loadError, refresh: refreshWorkouts } = useCachedList(getWorkouts, workoutPreviews);
+  const { items: workouts, complete, loading, error: loadError, refresh: refreshWorkouts } = useWorkouts();
   const [section, setSection] = useState('active');
   const [editing, setEditing] = useState(false);
   const [colorWorkout, setColorWorkout] = useState<SplitWorkout | null>(null);
@@ -59,12 +57,23 @@ export default function SelectWorkout() {
     setView({ type: 'list' });
   }
 
-  async function openWorkout(workout: SplitWorkout, mode: 'session' | 'fork' | 'preview') {
+  async function runWorkoutAction(action: () => Promise<void>, failureMessage: string) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try {
+      await action();
+    } catch {
+      setError(failureMessage);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function openWorkout(workout: SplitWorkout, mode: 'session' | 'fork' | 'preview') {
+    return runWorkoutAction(async () => {
       const templateRequest = getWorkoutExercises(db, workout.id);
       if (mode !== 'session') {
         setView({ type: mode, workout, template: await templateRequest });
@@ -73,45 +82,23 @@ export default function SelectWorkout() {
       const [template, history] = await Promise.all([templateRequest, getSessions(db)]);
       const previous = getPreviousExercises(history, template.map(({ name }) => name), workout.id);
       setView({ type: 'session', workout, template, previous, startedAt: new Date().toISOString() });
-    } catch {
-      setError('Could not open the workout. Try again.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+    }, 'Could not open the workout. Try again.');
   }
 
-  async function toggleActive(workout: SplitWorkout) {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError('');
-    try {
+  function toggleActive(workout: SplitWorkout) {
+    return runWorkoutAction(async () => {
       await setWorkoutActive(db, workout.id, !workout.active);
       await refreshWorkouts();
-    } catch {
-      setError('Could not update your active split.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+    }, 'Could not update your active split.');
   }
 
-  async function updateColor(color: string) {
-    if (!colorWorkout || pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError('');
-    try {
+  function updateColor(color: string) {
+    if (!colorWorkout) return;
+    return runWorkoutAction(async () => {
       await setWorkoutColor(db, colorWorkout.id, color);
       await refreshWorkouts();
       setColorWorkout(null);
-    } catch {
-      setError('Could not update the workout color.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+    }, 'Could not update the workout color.');
   }
 
   if (view.type === 'session') {

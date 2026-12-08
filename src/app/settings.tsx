@@ -1,22 +1,17 @@
 import { useState } from 'react';
-import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
+import { useSQLiteContext } from 'expo-sqlite';
 import { SegmentedButtons } from 'react-native-paper';
 
 import DataBackup from '@/components/data-backup';
 import DiscardedWorkouts from '@/components/discarded-workouts';
 import { Label, NavigationRow, Panel, Screen } from '@/components/workout-ui';
-import { getBodyDiagram, setBodyDiagram, type BodyDiagram } from '@/database';
-import { useCachedList } from '@/hooks/use-cached-list';
-
-const diagramPreviews = new WeakMap<SQLiteDatabase, BodyDiagram[]>();
-async function loadDiagram(db: SQLiteDatabase) {
-  return [await getBodyDiagram(db)];
-}
+import { setBodyDiagram, type BodyDiagram } from '@/database';
+import { useBodyDiagram } from '@/hooks/use-body-diagram';
 
 export default function Settings() {
   const [showDiscarded, setShowDiscarded] = useState(false);
   const db = useSQLiteContext();
-  const { items, loading, error, refresh } = useCachedList(loadDiagram, diagramPreviews);
+  const { diagram, loading, error, refresh } = useBodyDiagram();
   const [pending, setPending] = useState<BodyDiagram>();
   const [saveError, setSaveError] = useState(false);
 
@@ -41,7 +36,7 @@ export default function Settings() {
       <Panel>
         <Label heading>Body diagram</Label>
         <SegmentedButtons<BodyDiagram>
-          value={pending ?? items[0] ?? 'male'}
+          value={pending ?? diagram}
           onValueChange={changeDiagram}
           buttons={[
             { value: 'male', label: 'Male', disabled: loading || pending !== undefined },
