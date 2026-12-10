@@ -1,6 +1,6 @@
 # BLZGym
 
-**Version 1.0.0**
+**Version 1.0.1**
 
 BLZGym is a gym log for Android. It stores workout templates, sessions,
 bodyweight, and muscle soreness on-device with Expo SQLite. The exercise
