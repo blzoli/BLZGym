@@ -36,7 +36,7 @@ catalog is bundled with the app and works offline.
   double weight count and the form rating. Editing the setting on a
   template also updates comparisons for its linked history. Set count breaks
   estimated one-rep max ties.
-- Resume an edited or discarded session from **Settings → Discarded workouts**.
+- Resume an edited or discarded session from **Settings → Discarded sessions**.
   The app removes drafts older than 30 days at startup.
 
 ### Body and Progress
@@ -71,7 +71,9 @@ Use **Settings → Data backup** to share a JSON export or import a .json or
 .txt file containing valid JSON. Backups cover workout templates, completed
 sessions, saved exercises, and bodyweight. Imports validate the file and skip
 matching records. Photo links, soreness logs, and drafts stay on the original
-device.
+device during manual export. Android Auto Backup and device transfer can also
+restore the database according to Android's settings. BLZGym works offline
+without an app account.
 
 See the [backup JSON format guide](docs/backup-format.md) for a copyable
 example and field rules.
@@ -92,6 +94,35 @@ and run:
 ```powershell
 npx.cmd expo run:android
 ```
+
+### Android release signing
+
+Run `install-phone.ps1` for a first install and `update-phone.ps1` for later
+updates. Both create a private release keystore in the Git-ignored `.signing/`
+folder on first use and reuse it for future builds. Windows encrypts the
+generated password for the current Windows account on this PC. Keep the
+`.signing/` folder for future updates. For a key you need across multiple PCs,
+use your own keystore and configure the build environment as described below.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-phone.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\update-phone.ps1
+```
+
+For the one-time transition from the old Expo-signed app, export a current
+backup from the phone and give the update script its path with `-BackupPath`.
+The script also prompts for the path when omitted. After checking the backup
+and replacement APK, the script removes the old installation and installs
+the new one. Import the backup from Settings on the phone. Manual backups
+omit drafts, soreness logs, photo links, and settings. Use `-SkipBackup`
+only if you intend to discard the old installation's data. An installation
+signed with the private key is updated in place.
+
+To keep using an existing release key or build directly with Gradle, configure
+`BLZGYM_KEYSTORE`, `BLZGYM_KEY_ALIAS`, `BLZGYM_STORE_PASSWORD`, and
+`BLZGYM_KEY_PASSWORD` in the build shell. The scripts use those credentials
+when all four are present. An APK provided with `-Apk` must use the configured
+private key.
 
 ## Attribution
 

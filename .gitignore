@@ -40,10 +40,17 @@ yarn-error.*
 
 # Local signing credentials
 /credentials.json
+/.signing/
 
 # Personal workout imports and backups
 /oldData/
 /imports/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.apk
+*.aab
 blzgym-backup-*.json
 blzgym-backup-*.txt
 zolgym-backup-*.json
@@ -65,7 +72,3 @@ example
 
 # Local codebase map
 /codebase-map.md
-
-# Local phone deployment
-/update-phone.ps1
-/install-phone.ps1

@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
 import { SegmentedButtons } from 'react-native-paper';
 
 import DataBackup from '@/components/data-backup';
@@ -62,7 +62,7 @@ export default function Settings() {
         {weightUnit.error && <Label>{weightUnit.error}</Label>}
       </Panel>
       <DataBackup />
-      <NavigationRow title="Discarded workouts" onPress={() => setShowDiscarded(true)} />
+      <NavigationRow title="Discarded sessions" onPress={() => setShowDiscarded(true)} />
     </Screen>
   );
 }

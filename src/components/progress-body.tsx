@@ -8,6 +8,7 @@ import ProgressPhotos from '@/components/progress-photos';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { getBodyWeights, saveBodyWeight, type BodyWeight } from '@/database';
+import { isBodyWeightKg, maxBodyWeightKg } from '@/data-limits';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { dayKey, moveDays } from '@/progress-calendar';
@@ -42,8 +43,8 @@ export default function ProgressBody({ date, onDateChange }: { date: Date; onDat
 
   async function submitWeight() {
     if (writing.current || unitBusy) return;
-    if (kilograms === null || !Number.isFinite(kilograms) || kilograms <= 0) {
-      setWeightError('Enter a bodyweight greater than zero.');
+    if (kilograms === null || !isBodyWeightKg(kilograms)) {
+      setWeightError(`Enter a bodyweight between 0 and ${describeWeight(maxBodyWeightKg, unit)}.`);
       return;
     }
     writing.current = true;

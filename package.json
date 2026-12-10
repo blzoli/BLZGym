@@ -38,6 +38,15 @@
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.12"
+    },
+    "cross-spawn": "7.1.2",
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    }
+  },
   "scripts": {
     "postinstall": "node ./scripts/patch-anatomy-reanimated.cjs",
     "start": "expo start",

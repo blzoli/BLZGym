@@ -6,6 +6,7 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Button, Field, Label, Panel } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
 import type { BodyWeight } from '@/database';
+import { isBodyWeightKg } from '@/data-limits';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { describeWeight, formatWeightNumber, weightUnitNames, type WeightUnit } from '@/weight-units';
 import { dayKey } from '@/progress-calendar';
@@ -40,9 +41,10 @@ export default function BodyweightChart({ weights }: { weights: BodyWeight[] }) 
   const [range, setRange] = useState<DateRange | null>(() => recentRange());
   const [draft, setDraft] = useState<DateRange | null>(null);
   const [error, setError] = useState('');
-  const first = weights[0];
-  const last = weights.at(-1);
-  const visible = range ? weights.filter(({ day }) => day >= range.from && day <= range.to) : weights;
+  const validWeights = weights.filter(({ day, weight }) => isBodyWeightKg(weight) && isDate(day));
+  const first = validWeights[0];
+  const last = validWeights.at(-1);
+  const visible = range ? validWeights.filter(({ day }) => day >= range.from && day <= range.to) : validWeights;
   const latest = visible.at(-1);
   const available = width > left + right;
 

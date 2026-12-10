@@ -1,4 +1,6 @@
-import type { Session, SessionExercise, SessionSet } from '@/database';
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { readSessions, withDatabaseTransaction, type Session, type SessionExercise, type SessionSet } from '@/database';
 import { formatWeightInput, type WeightUnit } from '@/weight-units';
 
 export function describeSets(sets: SessionSet[], unit: WeightUnit = 'kg') {
@@ -30,20 +32,22 @@ export function estimateSetStrength({ reps, weight, form }: SessionSet, doubleWe
   return effectiveWeight(weight, doubleWeight) * (1 + reps / 30) * formMultiplier(form);
 }
 
-export function getPreviousExercises(sessions: Session[], workoutId: number) {
+export async function getPreviousExercises(db: SQLiteDatabase, workoutId: number) {
   // History is newest first. Both maps can point to the same exercise entry when the sources match.
   const latest = new Map<string, SessionExercise>();
   const sameWorkout = new Map<string, SessionExercise>();
-  for (const session of sessions) {
-    for (const exercise of session.exercises) {
-      if (exercise.sets.length === 0 && !exercise.comment) continue;
-      if (!latest.has(exercise.name)) latest.set(exercise.name, exercise);
-      if (session.workoutId === workoutId && !sameWorkout.has(exercise.name)) {
-        sameWorkout.set(exercise.name, exercise);
+  return withDatabaseTransaction(db, async (txn) => {
+    for await (const session of readSessions(txn)) {
+      for (const exercise of session.exercises) {
+        if (exercise.sets.length === 0 && !exercise.comment) continue;
+        if (!latest.has(exercise.name)) latest.set(exercise.name, exercise);
+        if (session.workoutId === workoutId && !sameWorkout.has(exercise.name)) {
+          sameWorkout.set(exercise.name, exercise);
+        }
       }
     }
-  }
-  return { latest, sameWorkout };
+    return { latest, sameWorkout };
+  }, false);
 }
 
 export type ExerciseProgress = {

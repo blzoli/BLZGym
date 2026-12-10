@@ -9,6 +9,7 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.zolgym.app",
+      "allowBackup": true,
       "blockedPermissions": [
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.MANAGE_EXTERNAL_STORAGE",
@@ -27,6 +28,7 @@
     },
     "plugins": [
       "expo-router",
+      "./config/with-release-signing.cjs",
       [
         "expo-splash-screen",
         {

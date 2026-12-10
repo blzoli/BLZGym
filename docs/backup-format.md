@@ -1,8 +1,9 @@
 # BLZGym backup JSON format
 
-Import a UTF-8 `.json` or `.txt` file from **Settings → Data backup**. The file
-must contain valid JSON and stay within the 10 MB limit.
-Backups exported before the app was renamed can still be imported.
+Import a UTF-8 `.json` or `.txt` file from **Settings → Data backup**. Import and
+export support files up to 512 MiB. Imports use temporary app cache storage, and
+exports write compact JSON. Save a shared export before generating the next one.
+Backups exported before the app was renamed can still be imported within the limits below.
 
 ## Version 1 example
 
@@ -70,7 +71,16 @@ Backups exported before the app was renamed can still be imported.
 | Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. `templatePosition` is a zero-based position in the linked workout and must match the exercise name. Use `null` for session-only or unlinked exercises. When omitted in an older backup, the importer infers the position if the row matches the linked template at that position. |
 | Set | `reps` is a non-negative whole number. | `weight` is the entered weight in kilograms, before doubling. `form` is an integer from 1 to 5. Both default to `null`. |
 | Saved exercise | A `name`. | `nickname`, `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
-| Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a positive `weight` in kilograms. | |
+| Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a `weight` from 0 to 600 kg. | |
+
+Imported text fields, including comments, allow up to 2,000 UTF-16 code units.
+IDs, template positions, reps, and set weights are bounded by JavaScript's maximum
+safe integer, 9,007,199,254,740,991. Weights can still have fractional values.
+Each workout or session can have up to 128 exercises. Sessions can hold up to
+256 sets per exercise and 2,048 sets total. A file can contain up to 10,000
+workout templates and 100,000 records in each other section. A single record
+can contain up to 2 MiB of JSON text, and combined workout templates have a
+16 MiB text limit. These text limits are measured in UTF-16 code units.
 
 Workout IDs are references within the file. A non-null `workoutId` or
 `forkedFromWorkoutId` must refer to an entry in `workouts`. Fork references
@@ -94,5 +104,5 @@ in the same order. Each entry is `null` or an object with optional
   the matched template. A stored nickname takes precedence, including an
   explicitly cleared nickname. An imported nickname can fill an absent one.
   Existing exercise details and same-day bodyweights take precedence.
-- Progress photos, photo links, drafts, soreness records, and app settings
-  stay on the original device.
+- Manual backups omit progress photos, photo links, drafts, soreness records,
+  and app settings. Android system backups and transfers have separate settings.

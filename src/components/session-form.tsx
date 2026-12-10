@@ -8,6 +8,7 @@ import ExerciseBrowser from '@/components/exercise-browser';
 import { useSessionFeedback } from '@/components/session-feedback';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
+import { maxBackupFieldLength } from '@/data-limits';
 import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type FormRating, type SavedExercise, type SessionExercise, type Workout, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
@@ -34,7 +35,7 @@ type SessionFormProps = {
   workout: Workout & { forkedFromName?: string | null };
   template?: WorkoutExercise[];
   startedAt: string;
-  previous: ReturnType<typeof getPreviousExercises>;
+  previous: Awaited<ReturnType<typeof getPreviousExercises>>;
   discarded?: DiscardedSession;
   onClose: () => void | Promise<void>;
 };
@@ -349,6 +350,7 @@ export default function SessionForm({ workout, template = [], startedAt, previou
             })}
             <Field
               accessibilityLabel={`${name} comment`}
+              maxLength={maxBackupFieldLength}
               placeholder="Comment (optional)"
               value={exercise.comment}
               contentStyle={exercise.comment === '' ? styles.commentPlaceholder : undefined}

@@ -1,6 +1,9 @@
 import type { BodyWeight, FormRating, SavedExercise, SessionExercise, WorkoutRecommendations } from '@/database';
+import { maxBackupFieldLength, maxBodyWeightKg } from '@/data-limits';
+import { readBackupJson } from '@/backup-json';
 
-export const maxBackupBytes = 10 * 1024 * 1024;
+export const maxBackupBytes = 512 * 1024 * 1024;
+export const backupSizeError = 'The backup exceeds the 512 MiB limit.';
 export const backupFormat = 'blzgym-backup';
 const legacyBackupFormat = 'zolgym-backup';
 export type BackupWorkout = {
@@ -20,15 +23,6 @@ export type BackupSession = {
   satisfaction: number | null;
   exercises: SessionExercise[];
 };
-export type Backup = {
-  format: typeof backupFormat;
-  version: 1;
-  workouts: BackupWorkout[];
-  sessions: BackupSession[];
-  exercises: SavedExercise[];
-  bodyWeights: BodyWeight[];
-};
-
 function invalid(path: string, expected: string): never {
   throw new Error(`${path}: ${expected}`);
 }
@@ -38,8 +32,9 @@ function record(value: unknown, path: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function list<T>(value: unknown, path: string, read: (item: unknown, path: string) => T): T[] {
+function list<T>(value: unknown, path: string, read: (item: unknown, path: string) => T, max = 128): T[] {
   if (!Array.isArray(value)) invalid(path, 'expected an array');
+  if (value.length > max) invalid(path, `expected at most ${max} entries`);
   return value.map((item, index) => read(item, `${path}[${index}]`));
 }
 
@@ -47,6 +42,7 @@ function text(value: unknown, path: string, allowEmpty = false): string {
   if (typeof value !== 'string' || value.includes('\0') || (!allowEmpty && !value.trim())) {
     invalid(path, allowEmpty ? 'expected text' : 'expected non-empty text');
   }
+  if (value.length > maxBackupFieldLength) invalid(path, `expected at most ${maxBackupFieldLength} characters`);
   return value;
 }
 
@@ -114,13 +110,14 @@ function readSession(value: unknown, path: string): BackupSession {
         const { reps, weight = null, form = null } = record(value, path);
         return {
           reps: numberInRange(reps, `${path}.reps`, 0, Number.MAX_SAFE_INTEGER, true),
-          weight: weight === null ? null : numberInRange(weight, `${path}.weight`, 0, Number.MAX_VALUE),
+          weight: weight === null ? null : numberInRange(weight, `${path}.weight`, 0, Number.MAX_SAFE_INTEGER),
           form: form === null ? null : numberInRange(form, `${path}.form`, 1, 5, true) as FormRating,
         };
-      }),
+      }, 256),
     };
   });
   if (!entries.length) invalid(`${path}.exercises`, 'expected at least one exercise');
+  if (entries.reduce((count, { sets }) => count + sets.length, 0) > 2048) invalid(`${path}.exercises`, 'expected at most 2048 sets per session');
   return {
     workoutId: workoutId === null ? null : id(workoutId, `${path}.workoutId`),
     name: text(name, `${path}.name`), startedAt: timestamp(startedAt, `${path}.startedAt`),
@@ -141,30 +138,37 @@ function readExercise(value: unknown, path: string): SavedExercise {
   return result;
 }
 
-export function parseBackup(source: string): Backup {
-  if (source.length > maxBackupBytes) throw new Error('The backup exceeds the 10 MB import limit.');
-  let input: unknown;
-  try {
-    input = JSON.parse(source.replace(/^\uFEFF/, ''));
-  } catch {
-    throw new Error('The file does not contain valid JSON.');
+function readBodyWeight(value: unknown, path: string): BodyWeight {
+  const input = record(value, path);
+  return { day: day(input.day, `${path}.day`), weight: numberInRange(input.weight, `${path}.weight`, 0, maxBodyWeightKg) };
+}
+
+export async function* readBackupRecords(chunks: AsyncIterable<string>) {
+  let format: unknown;
+  let version: unknown;
+  for await (const { key, index, value } of readBackupJson(chunks)) {
+    if (index === null) {
+      if (key === 'format') format = value;
+      if (key === 'version') version = value;
+      continue;
+    }
+    const path = `Backup.${key}[${index}]`;
+    if (index >= (key === 'workouts' ? 10000 : 100000)) invalid(path, 'too many records in this section');
+    switch (key) {
+      case 'workouts': yield { section: key, value: readWorkout(value, path) } as const; break;
+      case 'sessions': yield { section: key, value: readSession(value, path), path } as const; break;
+      case 'exercises': yield { section: key, value: readExercise(value, path) } as const; break;
+      case 'bodyWeights': yield { section: key, value: readBodyWeight(value, path) } as const; break;
+    }
   }
-  const root = record(input, 'Backup');
-  if ((root.format !== backupFormat && root.format !== legacyBackupFormat) || root.version !== 1) {
+  if ((format !== backupFormat && format !== legacyBackupFormat) || version !== 1) {
     throw new Error(`Expected a BLZGym version 1 backup with format "${backupFormat}".`);
   }
-  // Build fresh records from supported fields only. Imported values never become SQL or executable code.
-  const workouts = list(root.workouts === undefined ? [] : root.workouts, 'workouts', readWorkout);
-  const sessions = list(root.sessions === undefined ? [] : root.sessions, 'sessions', readSession);
-  const exercises = list(root.exercises === undefined ? [] : root.exercises, 'exercises', readExercise);
-  const bodyWeights = list(root.bodyWeights === undefined ? [] : root.bodyWeights, 'bodyWeights', (value, path) => {
-    const input = record(value, path);
-    return { day: day(input.day, `${path}.day`), weight: numberInRange(input.weight, `${path}.weight`, Number.MIN_VALUE, Number.MAX_VALUE) };
-  });
-  const indexed = new Map(workouts.map((workout) => [workout.id, workout]));
-  if (indexed.size !== workouts.length) throw new Error('Workout IDs must be unique within the backup.');
+}
+
+export function validateWorkoutReferences(indexed: ReadonlyMap<number, BackupWorkout>) {
   const visited = new Set<number>();
-  for (const workout of workouts) {
+  for (const workout of indexed.values()) {
     const trail = new Set<number>();
     let key: number | null = workout.id;
     while (key !== null && !visited.has(key)) {
@@ -175,16 +179,14 @@ export function parseBackup(source: string): Backup {
     }
     for (const key of trail) visited.add(key);
   }
-  if (sessions.some(({ workoutId }) => workoutId !== null && !indexed.has(workoutId))) {
-    throw new Error('Session workout IDs must refer to a workout in the backup.');
-  }
-  for (const [index, session] of sessions.entries()) {
-    const template = session.workoutId === null ? undefined : indexed.get(session.workoutId);
-    for (const [position, exercise] of session.exercises.entries()) {
-      if (exercise.templatePosition != null && template?.exercises[exercise.templatePosition] !== exercise.name) {
-        invalid(`Backup.sessions[${index}].exercises[${position}].templatePosition`, 'expected a matching workout exercise');
-      }
+}
+
+export function validateSessionReference(session: BackupSession, path: string, workouts: ReadonlyMap<number, BackupWorkout>) {
+  const template = session.workoutId === null ? undefined : workouts.get(session.workoutId);
+  if (session.workoutId !== null && !template) invalid(`${path}.workoutId`, 'expected a workout in this backup');
+  for (const [position, exercise] of session.exercises.entries()) {
+    if (exercise.templatePosition != null && template?.exercises[exercise.templatePosition] !== exercise.name) {
+      invalid(`${path}.exercises[${position}].templatePosition`, 'expected a matching workout exercise');
     }
   }
-  return { format: backupFormat, version: 1, workouts, sessions, exercises, bodyWeights };
 }

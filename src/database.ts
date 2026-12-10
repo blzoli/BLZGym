@@ -1,4 +1,5 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { isBodyWeightKg } from '@/data-limits';
 
 import type { WeightUnit } from '@/weight-units';
 
@@ -58,6 +59,29 @@ export type DiscardedSession = DiscardedInput & {
   discardedAt: string;
 };
 
+export async function withDatabaseTransaction<T>(
+  db: SQLiteDatabase, action: (txn: SQLiteDatabase) => Promise<T>, write = true,
+): Promise<T> {
+  const separator = db.databasePath.lastIndexOf('/');
+  const txn = await openDatabaseAsync(db.databasePath.slice(separator + 1), {
+    ...db.options, useNewConnection: true,
+  }, db.databasePath.slice(0, separator));
+  try {
+    await txn.execAsync('PRAGMA foreign_keys = ON;');
+    await txn.execAsync(write ? 'BEGIN IMMEDIATE' : 'BEGIN');
+    try {
+      const result = await action(txn);
+      await txn.execAsync('COMMIT');
+      return result;
+    } catch (error) {
+      await txn.execAsync('ROLLBACK');
+      throw error;
+    }
+  } finally {
+    await txn.closeAsync();
+  }
+}
+
 export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await db.execAsync(`
@@ -95,7 +119,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     );
     CREATE TABLE IF NOT EXISTS body_weights (
       day TEXT PRIMARY KEY NOT NULL,
-      weight REAL NOT NULL CHECK (weight > 0)
+      weight REAL NOT NULL CHECK (weight >= 0)
     );
     CREATE TABLE IF NOT EXISTS progress_photos (
       id INTEGER PRIMARY KEY,
@@ -140,6 +164,17 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     );
     COMMIT;
   `);
+  const bodyWeightSchema = await db.getFirstAsync<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name = 'body_weights'");
+  if (bodyWeightSchema && /weight\s*>\s*0/i.test(bodyWeightSchema.sql)) {
+    await withDatabaseTransaction(db, async (txn) => {
+      await txn.execAsync(`
+        CREATE TABLE body_weights_v2 (day TEXT PRIMARY KEY NOT NULL, weight REAL NOT NULL CHECK (weight >= 0));
+        INSERT INTO body_weights_v2 SELECT day, weight FROM body_weights;
+        DROP TABLE body_weights;
+        ALTER TABLE body_weights_v2 RENAME TO body_weights;
+      `);
+    });
+  }
   // Previously marked muscles keep their dates and start at mild.
   const sorenessColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(muscle_soreness)');
   if (!sorenessColumns.some(({ name }) => name === 'level')) {
@@ -171,7 +206,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   }
   const sessionExerciseColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(session_exercises)');
   if (!sessionExerciseColumns.some(({ name }) => name === 'template_position')) {
-    await db.withExclusiveTransactionAsync(async (txn) => {
+    await withDatabaseTransaction(db, async (txn) => {
       await txn.execAsync(`
         ALTER TABLE session_exercises ADD COLUMN template_position INTEGER CHECK (template_position >= 0);
         UPDATE session_exercises AS logged SET template_position = position
@@ -195,6 +230,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   if (!sessionColumns.some(({ name }) => name === 'satisfaction')) {
     await db.execAsync('ALTER TABLE sessions ADD COLUMN satisfaction INTEGER CHECK (satisfaction BETWEEN 1 AND 10)');
   }
+  await db.execAsync('CREATE INDEX IF NOT EXISTS sessions_started_at ON sessions(started_at);');
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   await db.runAsync('DELETE FROM discarded_sessions WHERE discarded_at < ?', cutoff);
   if (__DEV__) await seedDemoBodyWeights(db);
@@ -223,7 +259,7 @@ export async function saveWorkout(
   forkedFromWorkoutId: number | null = null,
 ) {
   // Save the template and its ordered exercises together.
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withDatabaseTransaction(db, async (txn) => {
     if (forkedFromWorkoutId !== null &&
         !await txn.getFirstAsync('SELECT id FROM workouts WHERE id = ?', forkedFromWorkoutId)) {
       throw new Error('The original workout no longer exists.');
@@ -275,7 +311,7 @@ export async function updateWorkoutDetails(
   db: SQLiteDatabase, id: number, name: string, template: WorkoutExercise[],
   nicknameChanges?: ReadonlyMap<string, string>,
 ) {
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withDatabaseTransaction(db, async (txn) => {
     const updated = await txn.runAsync('UPDATE workouts SET name = ? WHERE id = ?', name, id);
     if (!updated.changes) throw new Error('The workout no longer exists.');
     // Update snapshots by workout ID so duplicate names and forks retain their own identity.
@@ -306,13 +342,21 @@ export async function setWorkoutActive(db: SQLiteDatabase, id: number, active: b
 }
 
 export async function getSavedExercises(db: SQLiteDatabase): Promise<SavedExercise[]> {
+  const exercises: SavedExercise[] = [];
+  for await (const exercise of readSavedExercises(db)) exercises.push(exercise);
+  return exercises;
+}
+
+export async function* readSavedExercises(db: SQLiteDatabase) {
   // Exercises from older versions still appear even without a details row.
-  const rows = await db.getAllAsync<{ name: string; details: string | null }>(`
+  const rows = db.getEachAsync<{ name: string; details: string | null }>(`
     SELECT e.name, d.details FROM exercises e
     LEFT JOIN custom_exercise_details d ON d.exercise_id = e.id
     ORDER BY e.name COLLATE NOCASE, e.id
   `);
-  return rows.map(({ name, details }) => ({ ...(details ? JSON.parse(details) as ExerciseDetails : {}), name }));
+  for await (const { name, details } of rows) {
+    yield { ...(details ? JSON.parse(details) as ExerciseDetails : {}), name };
+  }
 }
 
 export async function saveCustomExercise(
@@ -322,7 +366,7 @@ export async function saveCustomExercise(
 ) {
   const providedDetails = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined));
   let savedName: string | null = null;
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withDatabaseTransaction(db, async (txn) => {
     const existing = await txn.getFirstAsync<{ id: number; name: string; details: string | null }>(`
       SELECT e.id, e.name, d.details FROM exercises e
       LEFT JOIN custom_exercise_details d ON d.exercise_id = e.id
@@ -360,7 +404,7 @@ export async function saveSession(
   discardedId: number | null = null,
 ) {
   // A failed write rolls back the session, its exercise comments, and all its sets.
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withDatabaseTransaction(db, async (txn) => {
     const session = await txn.runAsync(
       'INSERT INTO sessions (workout_id, name, started_at, satisfaction) SELECT id, name, ?, ? FROM workouts WHERE id = ?',
       startedAt, satisfaction, workout.id,
@@ -383,10 +427,12 @@ export async function insertSessionExercises(db: SQLiteDatabase, sessionId: numb
       'INSERT INTO session_exercises (session_id, position, name, comment, double_weight, template_position) VALUES (?, ?, ?, ?, ?, ?)',
       sessionId, position, exercise.name, exercise.comment || null, Number(exercise.doubleWeight ?? false), exercise.templatePosition ?? null,
     );
-    for (const [setPosition, { reps, weight, form }] of exercise.sets.entries()) {
+    const batchSize = 128;
+    for (let offset = 0; offset < exercise.sets.length; offset += batchSize) {
+      const sets = exercise.sets.slice(offset, offset + batchSize);
       await db.runAsync(
-        'INSERT INTO session_sets (session_exercise_id, position, reps, weight, form) VALUES (?, ?, ?, ?, ?)',
-        result.lastInsertRowId, setPosition, reps, weight, form ?? null,
+        `INSERT INTO session_sets (session_exercise_id, position, reps, weight, form) VALUES ${sets.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
+        sets.flatMap(({ reps, weight, form }, index) => [result.lastInsertRowId, offset + index, reps, weight, form ?? null]),
       );
     }
   }
@@ -449,7 +495,7 @@ export function getMuscleSoreness(db: SQLiteDatabase) {
 }
 
 export async function saveMuscleSoreness(db: SQLiteDatabase, day: string, muscles: ReadonlyMap<string, SorenessLevel>) {
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withDatabaseTransaction(db, async (txn) => {
     await txn.runAsync('DELETE FROM muscle_soreness WHERE day = ?', day);
     for (const [muscle, level] of muscles) {
       await txn.runAsync('INSERT INTO muscle_soreness (day, muscle, level) VALUES (?, ?, ?)', day, muscle, level);
@@ -492,24 +538,56 @@ export function getLoggedExercises(db: SQLiteDatabase) {
 }
 
 export async function saveBodyWeight(db: SQLiteDatabase, day: string, weight: number) {
+  if (!isBodyWeightKg(weight)) throw new Error('Bodyweight must be within the supported range.');
   await db.runAsync(`
     INSERT INTO body_weights (day, weight) VALUES (?, ?)
     ON CONFLICT(day) DO UPDATE SET weight = excluded.weight
   `, day, weight);
 }
 
-export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
-  // The left join keeps comment-only and skipped exercises in the history.
-  const rows = await db.getAllAsync<{
-    id: number; workoutId: number | null; name: string; startedAt: string; exerciseId: number;
-    exerciseName: string; comment: string | null; reps: number | null; weight: number | null;
-    doubleWeight: number; templatePosition: number | null; form: FormRating | null;
-    satisfaction: number | null; bodyWeight: number | null; bodyWeightDay: string | null; forkedFromWorkoutId: number | null;
+type SessionHeader = Omit<Session, 'exercises'>;
+
+async function loadSessionBatch(db: SQLiteDatabase, headers: SessionHeader[]): Promise<Session[]> {
+  const ids = headers.map(({ id }) => id);
+  const placeholders = ids.map(() => '?').join(', ');
+  const exercises = await db.getAllAsync<{
+    id: number; sessionId: number; name: string; comment: string | null;
+    templatePosition: number | null; doubleWeight: number;
   }>(`
-    SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, e.id AS exerciseId,
-           e.name AS exerciseName, e.comment, e.template_position AS templatePosition,
-           COALESCE(CASE WHEN template_exercise.name = e.name THEN template.double_weight END, e.double_weight) AS doubleWeight,
-           t.reps, t.weight, t.form, s.satisfaction,
+    SELECT e.id, e.session_id AS sessionId, e.name, e.comment, e.template_position AS templatePosition,
+           COALESCE(CASE WHEN template_exercise.name = e.name THEN template.double_weight END, e.double_weight) AS doubleWeight
+    FROM session_exercises e
+    JOIN sessions s ON s.id = e.session_id
+    LEFT JOIN workout_exercises template ON template.workout_id = s.workout_id AND template.position = e.template_position
+    LEFT JOIN exercises template_exercise ON template_exercise.id = template.exercise_id
+    WHERE e.session_id IN (${placeholders})
+    ORDER BY e.session_id, e.position
+  `, ids);
+  const sets = await db.getAllAsync<SessionSet & { exerciseId: number }>(`
+    SELECT t.session_exercise_id AS exerciseId, t.reps, t.weight, t.form
+    FROM session_exercises e JOIN session_sets t ON t.session_exercise_id = e.id
+    WHERE e.session_id IN (${placeholders})
+    ORDER BY t.session_exercise_id, t.position
+  `, ids);
+  const sessions = new Map(headers.map((header) => [header.id, { ...header, exercises: [] as SessionExercise[] }]));
+  const exerciseSets = new Map<number, SessionSet[]>();
+  for (const { id, sessionId, name, comment, templatePosition, doubleWeight } of exercises) {
+    const sets: SessionSet[] = [];
+    exerciseSets.set(id, sets);
+    sessions.get(sessionId)?.exercises.push({ name, comment: comment ?? '', templatePosition, doubleWeight: Boolean(doubleWeight), sets });
+  }
+  for (const { exerciseId, reps, weight, form } of sets) exerciseSets.get(exerciseId)?.push({ reps, weight, form });
+  return [...sessions.values()];
+}
+
+export async function* readSessions(db: SQLiteDatabase, startedAt?: string): AsyncGenerator<Session> {
+  // Use one query per row type in each batch. Set rows never repeat text fields.
+  const batchSize = 32;
+  const timestamps = startedAt === undefined ? [] : [startedAt, startedAt.replace(/\.000Z$/, 'Z')];
+  let cursor: SessionHeader | undefined;
+  for (;;) {
+    const rows: SessionHeader[] = await db.getAllAsync<SessionHeader>(`
+    SELECT s.id, s.workout_id AS workoutId, s.name, s.started_at AS startedAt, s.satisfaction,
            w.forked_from_workout_id AS forkedFromWorkoutId,
            bw.weight AS bodyWeight, bw.day AS bodyWeightDay
     FROM sessions s
@@ -517,32 +595,23 @@ export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
     LEFT JOIN body_weights bw ON bw.day = (
       SELECT MAX(day) FROM body_weights WHERE day <= date(s.started_at, 'localtime')
     )
-    JOIN session_exercises e ON e.session_id = s.id
-    LEFT JOIN workout_exercises template ON template.workout_id = s.workout_id AND template.position = e.template_position
-    LEFT JOIN exercises template_exercise ON template_exercise.id = template.exercise_id
-    LEFT JOIN session_sets t ON t.session_exercise_id = e.id
-    ORDER BY s.started_at DESC, s.id DESC, e.position, t.position
-  `);
-  // Fold the joined rows into sessions without changing the SQL sort order.
-  const sessions = new Map<number, Session>();
-  const exercises = new Map<number, SessionExercise>();
-  for (const row of rows) {
-    let session = sessions.get(row.id);
-    if (!session) {
-      session = {
-        id: row.id, workoutId: row.workoutId, name: row.name, startedAt: row.startedAt,
-        satisfaction: row.satisfaction, bodyWeight: row.bodyWeight, bodyWeightDay: row.bodyWeightDay,
-        forkedFromWorkoutId: row.forkedFromWorkoutId, exercises: [],
-      };
-      sessions.set(row.id, session);
-    }
-    let exercise = exercises.get(row.exerciseId);
-    if (!exercise) {
-      exercise = { name: row.exerciseName, comment: row.comment ?? '', doubleWeight: Boolean(row.doubleWeight), templatePosition: row.templatePosition, sets: [] };
-      exercises.set(row.exerciseId, exercise);
-      session.exercises.push(exercise);
-    }
-    if (row.reps !== null) exercise.sets.push({ reps: row.reps, weight: row.weight, form: row.form });
+    WHERE EXISTS (SELECT 1 FROM session_exercises WHERE session_id = s.id)
+    ${startedAt === undefined ? '' : 'AND s.started_at IN (?, ?)'}
+    ${cursor ? 'AND (s.started_at, s.id) < (?, ?)' : ''}
+    ORDER BY s.started_at DESC, s.id DESC
+    LIMIT ?
+    `, [...timestamps, ...(cursor ? [cursor.startedAt, cursor.id] : []), batchSize]);
+    if (!rows.length) return;
+    yield* await loadSessionBatch(db, rows);
+    if (rows.length < batchSize) return;
+    cursor = rows.at(-1);
   }
-  return [...sessions.values()];
+}
+
+export async function getSessions(db: SQLiteDatabase): Promise<Session[]> {
+  return withDatabaseTransaction(db, async (txn) => {
+    const sessions: Session[] = [];
+    for await (const session of readSessions(txn)) sessions.push(session);
+    return sessions;
+  }, false);
 }

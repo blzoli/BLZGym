@@ -6,9 +6,9 @@ import { Text } from 'react-native-paper';
 import SessionForm from '@/components/session-form';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors } from '@/constants/theme';
-import { getDiscardedSessions, getSessions, getWorkoutExercises, type DiscardedSession, type WorkoutExercise } from '@/database';
-import { useCachedList } from '@/hooks/use-cached-list';
+import { getDiscardedSessions, getWorkoutExercises, type DiscardedSession, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
+import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
 
 const discardedPreviews = new WeakMap<SQLiteDatabase, DiscardedSession[]>();
@@ -22,7 +22,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
   const [resumed, setResumed] = useState<{
     draft: DiscardedSession;
     template: WorkoutExercise[];
-    previous: ReturnType<typeof getPreviousExercises>;
+    previous: Awaited<ReturnType<typeof getPreviousExercises>>;
   } | null>(null);
   useAndroidBack(!resumed, () => { if (!pending.current) onBack(); });
 
@@ -32,8 +32,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
     setOpening(true);
     setOpenError('');
     try {
-      const [history, template] = await Promise.all([getSessions(db), getWorkoutExercises(db, draft.workoutId)]);
-      const previous = getPreviousExercises(history, draft.workoutId);
+      const [previous, template] = await Promise.all([getPreviousExercises(db, draft.workoutId), getWorkoutExercises(db, draft.workoutId)]);
       setResumed({ draft, previous, template });
     } catch {
       setOpenError('Could not open this draft. Try again.');
@@ -58,11 +57,11 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <Screen title="Discarded workouts" headerAction={<Button mode="text" title="Back" disabled={opening} onPress={onBack} />}>
-      {loading && <Label>Loading discarded workouts…</Label>}
-      {error && <Label>Could not load discarded workouts.</Label>}
+    <Screen title="Discarded sessions" headerAction={<Button mode="text" title="Back" disabled={opening} onPress={onBack} />}>
+      {loading && <Label>Loading discarded sessions…</Label>}
+      {error && <Label>Could not load discarded sessions.</Label>}
       {openError !== '' && <Label>{openError}</Label>}
-      {!loading && !error && drafts.length === 0 && <Label>No discarded workouts.</Label>}
+      {!loading && !error && drafts.length === 0 && <Label>No discarded sessions.</Label>}
       {drafts.map((draft) => (
         <Panel key={draft.id}>
           <Label heading>{draft.workoutName}</Label>
