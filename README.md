@@ -69,11 +69,11 @@ Picker and requires the standalone BLZGym build on Android 13 or later.
 
 Use **Settings → Data backup** to share a JSON export or import a .json or
 .txt file containing valid JSON. Backups cover workout templates, completed
-sessions, saved exercises, and bodyweight. Imports validate the file and skip
-matching records. Photo links, soreness logs, and drafts stay on the original
-device during manual export. Android Auto Backup and device transfer can also
-restore the database according to Android's settings. BLZGym works offline
-without an app account.
+sessions, saved exercises, bodyweight, and logged muscle soreness. Imports
+validate the file and skip matching records. Photo links and drafts stay on the
+original device during manual export. Android Auto Backup and device transfer
+can also restore the database according to Android's settings. BLZGym works
+offline without an app account.
 
 See the [backup JSON format guide](docs/backup-format.md) for a copyable
 example and field rules.
@@ -114,9 +114,9 @@ backup from the phone and give the update script its path with `-BackupPath`.
 The script also prompts for the path when omitted. After checking the backup
 and replacement APK, the script removes the old installation and installs
 the new one. Import the backup from Settings on the phone. Manual backups
-omit drafts, soreness logs, photo links, and settings. Use `-SkipBackup`
-only if you intend to discard the old installation's data. An installation
-signed with the private key is updated in place.
+omit drafts, photo links, and settings. Older exports may also omit soreness
+logs. Use `-SkipBackup` only if you intend to discard the old installation's
+data. An installation signed with the private key is updated in place.
 
 To keep using an existing release key or build directly with Gradle, configure
 `BLZGYM_KEYSTORE`, `BLZGYM_KEY_ALIAS`, `BLZGYM_STORE_PASSWORD`, and

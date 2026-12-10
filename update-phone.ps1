@@ -225,10 +225,15 @@ try {
     }
 
     if ($mode -eq 'Migrate') {
-        $minSdk = $badging | Where-Object { $_ -match "^sdkVersion: '\d+'$" } | Select-Object -First 1
+        $minSdk = $badging | ForEach-Object {
+            if ($_ -match "^\s*(?:sdkVersion|minSdkVersion):\s*'(\d+)'\s*$") { [int]$Matches[1] }
+        } | Select-Object -First 1
         $phoneSdk = ((Invoke-CheckedAdb ($device + @('shell', 'getprop', 'ro.build.version.sdk'))) -join '').Trim()
-        if (!$minSdk -or $phoneSdk -notmatch '^\d+$' -or [int]$phoneSdk -lt [int]($minSdk -replace '\D', '')) {
-            throw 'The APK Android version requirement could not be met. The installed app was kept.'
+        if ($null -eq $minSdk -or $phoneSdk -notmatch '^\d+$') {
+            throw 'Could not read the APK minimum or the phone Android API level. The installed app was kept.'
+        }
+        if ([int]$phoneSdk -lt $minSdk) {
+            throw "The APK requires Android API $minSdk. The phone reports API $phoneSdk. The installed app was kept."
         }
         Confirm-BlzGymMigrationBackup -BackupPath $BackupPath -SkipBackup:$SkipBackup
     }

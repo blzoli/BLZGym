@@ -158,7 +158,7 @@ function WeightPlot({ weights, width, first, last, unit }: { weights: BodyWeight
         <Pressable
           key={point.day}
           accessibilityRole="button"
-          accessibilityLabel={`${dateLabel(point.day)}, ${formatWeightNumber(point.weight, unit)} ${weightUnitNames[unit]}`}
+          accessibilityLabel={`${formatWeightNumber(point.weight, unit)} ${weightUnitNames[unit]}, ${dateLabel(point.day)}`}
           accessibilityState={{ selected: point.day === selectedDay }}
           onPress={() => setSelectedDay((current) => current === point.day ? null : point.day)}
           style={[styles.pointTarget, { left: point.x - pointTargetSize / 2, top: point.y - pointTargetSize / 2 }]}
@@ -167,7 +167,7 @@ function WeightPlot({ weights, width, first, last, unit }: { weights: BodyWeight
       {selected && (
         <View pointerEvents="none" style={styles.tooltip}>
           <Text variant="labelMedium" accessibilityLiveRegion="polite">
-            {new Date(selected.day).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}
+            {describeWeight(selected.weight, unit)} · {new Date(selected.day).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}
           </Text>
         </View>
       )}

@@ -6,7 +6,7 @@ import { Text } from 'react-native-paper';
 import SessionForm from '@/components/session-form';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors } from '@/constants/theme';
-import { getDiscardedSessions, getWorkoutExercises, type DiscardedSession, type WorkoutExercise } from '@/database';
+import { getDiscardedSessions, getWorkoutExercises, type DiscardedSession, type StoredWorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { getPreviousExercises } from '@/session-progress';
@@ -21,7 +21,7 @@ export default function DiscardedWorkouts({ onBack }: { onBack: () => void }) {
   const pending = useRef(false);
   const [resumed, setResumed] = useState<{
     draft: DiscardedSession;
-    template: WorkoutExercise[];
+    template: StoredWorkoutExercise[];
     previous: Awaited<ReturnType<typeof getPreviousExercises>>;
   } | null>(null);
   useAndroidBack(!resumed, () => { if (!pending.current) onBack(); });

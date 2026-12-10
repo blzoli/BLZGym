@@ -1,22 +1,26 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 
+import ReorderWorkoutExercises from '@/components/reorder-workout-exercises';
 import WorkoutRecommendationFields from '@/components/workout-recommendation-fields';
 import { Button, DoubleWeightField, DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
-import { getSavedExercises, getWorkoutExercises, updateWorkoutDetails, type Workout, type WorkoutExercise } from '@/database';
+import { getSavedExercises, getWorkoutExercises, updateWorkoutDetails, WorkoutTemplateChangedError, type StoredWorkoutExercise, type Workout } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 
-export default function EditWorkout({ workout, onClose, onSaved, editNicknames = false }: {
+export default function EditWorkout({ workout, onClose, onSaved, editNicknames = false, reorderExercises = false }: {
   workout: Workout;
   editNicknames?: boolean;
+  reorderExercises?: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const db = useSQLiteContext();
   const writing = useRef(false);
   const [name, setName] = useState(workout.name);
-  const [template, setTemplate] = useState<WorkoutExercise[] | null>(null);
+  const [template, setTemplate] = useState<StoredWorkoutExercise[] | null>(null);
+  const originalOrder = useRef<number[]>([]);
+  const [reordering, setReordering] = useState(false);
   const [nicknames, setNicknames] = useState(new Map<string, string>());
   const [nicknameChanges, setNicknameChanges] = useState(new Map<string, string>());
   const [nicknameMenu, setNicknameMenu] = useState<{ index: number; editing: boolean } | null>(null);
@@ -32,6 +36,7 @@ export default function EditWorkout({ workout, onClose, onSaved, editNicknames =
       editNicknames ? getSavedExercises(db) : [],
     ]).then(([exercises, savedExercises]) => {
       if (!active) return;
+      originalOrder.current = exercises.map(({ templatePosition }) => templatePosition);
       setTemplate(exercises);
       setNicknames(new Map(savedExercises.map(({ name, nickname }) => [name, nickname ?? ''])));
     }).catch(() => {
@@ -42,7 +47,7 @@ export default function EditWorkout({ workout, onClose, onSaved, editNicknames =
     return () => { active = false; };
   }, [db, editNicknames, workoutId]);
 
-  useAndroidBack(true, () => {
+  useAndroidBack(!reordering, () => {
     if (writing.current) return;
     if (nicknameMenu !== null) setNicknameMenu(null);
     else onClose();
@@ -59,25 +64,45 @@ export default function EditWorkout({ workout, onClose, onSaved, editNicknames =
     setBusy(true);
     setError('');
     try {
-      await updateWorkoutDetails(db, workoutId, trimmed, template, nicknameChanges);
+      const orderChanged = template.some(({ templatePosition }, index) => templatePosition !== originalOrder.current[index]);
+      await updateWorkoutDetails(db, workoutId, trimmed, template, nicknameChanges, orderChanged ? originalOrder.current : undefined);
       await onSaved();
-    } catch {
-      setError('Could not save workout details. Try again.');
+    } catch (error) {
+      setError(error instanceof WorkoutTemplateChangedError
+        ? 'The workout changed. Reopen it and try again.'
+        : 'Could not save workout details. Try again.');
     } finally {
       writing.current = false;
       setBusy(false);
     }
   }
 
+  if (reordering && template) {
+    return (
+      <ReorderWorkoutExercises
+        initialExercises={template}
+        onCancel={() => setReordering(false)}
+        onDone={(exercises) => { setTemplate(exercises); setReordering(false); }}
+      />
+    );
+  }
+
   return (
     <Screen title="Edit workout" headerAction={<Button mode="text" title="Cancel" disabled={busy} onPress={onClose} />}>
       <Field label="Workout name" value={name} editable={!busy} onChangeText={setName} />
       {loading && <Label>Loading workout exercises…</Label>}
+      {reorderExercises && template && template.length > 1 && (
+        <Button title="Reorder exercises" disabled={busy} onPress={() => {
+          Keyboard.dismiss();
+          setNicknameMenu(null);
+          setReordering(true);
+        }} />
+      )}
       {template?.map((exercise, index) => {
         const expanded = nicknameMenu?.index === index;
         const nickname = nicknameChanges.get(exercise.name) ?? nicknames.get(exercise.name) ?? '';
         return (
-          <Panel key={index}>
+          <Panel key={exercise.templatePosition}>
             {editNicknames ? (
               <Pressable
                 accessibilityRole="button"

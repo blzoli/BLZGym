@@ -1,6 +1,6 @@
 // Frame the top-level object and its record arrays. JSON.parse validates each
 // bounded value, including all of its nested JSON syntax.
-const sections = new Set(['workouts', 'sessions', 'exercises', 'bodyWeights']);
+const sections = new Set(['workouts', 'sessions', 'exercises', 'bodyWeights', 'muscleSoreness']);
 export const maxBackupRecordLength = 2 * 1024 * 1024;
 const invalidJson = () => new Error('The file does not contain valid backup JSON.');
 const whitespace = (char: string) => char === ' ' || char === '\n' || char === '\r' || char === '\t';

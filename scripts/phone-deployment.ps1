@@ -14,7 +14,7 @@ function Confirm-BlzGymMigrationBackup {
     if ($SkipBackup) { return }
     if (!$BackupPath) {
         Write-Host 'The old Expo signing key requires a one-time reinstall. Export a current backup from Settings on the phone first.'
-        Write-Host 'Manual exports omit drafts, soreness logs, photo links, and settings.'
+        Write-Host 'Manual exports omit drafts, photo links, and settings. Older exports may also omit soreness logs.'
         $BackupPath = (Read-Host 'Enter the path to the saved BLZGym backup').Trim().Trim('"')
     }
     if (!$BackupPath) { throw 'A backup path is required for the reinstall.' }

@@ -42,6 +42,7 @@ export default function ManageWorkouts({ onClose }: { onClose: () => void }) {
       <EditWorkout
         workout={selected}
         editNicknames
+        reorderExercises
         onClose={() => setSelected(null)}
         onSaved={async () => { await refresh(); setSelected(null); }}
       />

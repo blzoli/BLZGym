@@ -10,7 +10,7 @@ import SessionForm from '@/components/session-form';
 import WorkoutColorPicker, { defaultWorkoutColor } from '@/components/workout-color-picker';
 import { Button, ExerciseLabel, Label, Panel, Screen } from '@/components/workout-ui';
 import { listGap, workoutAccent } from '@/constants/theme';
-import { getWorkoutExercises, setWorkoutActive, setWorkoutColor, type SplitWorkout, type WorkoutExercise } from '@/database';
+import { getWorkoutExercises, setWorkoutActive, setWorkoutColor, type SplitWorkout, type StoredWorkoutExercise, type WorkoutExercise } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useWorkouts } from '@/hooks/use-workouts';
 import { getPreviousExercises } from '@/session-progress';
@@ -21,7 +21,7 @@ type WorkoutView =
   | { type: 'fork'; workout: SplitWorkout; template: WorkoutExercise[] }
   | { type: 'preview'; workout: SplitWorkout; template: WorkoutExercise[] }
   | { type: 'edit'; workout: SplitWorkout }
-  | { type: 'session'; workout: SplitWorkout; template: WorkoutExercise[]; startedAt: string; previous: Awaited<ReturnType<typeof getPreviousExercises>> };
+  | { type: 'session'; workout: SplitWorkout; template: StoredWorkoutExercise[]; startedAt: string; previous: Awaited<ReturnType<typeof getPreviousExercises>> };
 
 export default function SelectWorkout() {
   const db = useSQLiteContext();

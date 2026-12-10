@@ -1,4 +1,4 @@
-import type { BodyWeight, FormRating, SavedExercise, SessionExercise, WorkoutRecommendations } from '@/database';
+import type { BodyWeight, FormRating, MuscleSoreness, SavedExercise, SessionExercise, SorenessLevel, WorkoutRecommendations } from '@/database';
 import { maxBackupFieldLength, maxBodyWeightKg } from '@/data-limits';
 import { readBackupJson } from '@/backup-json';
 
@@ -143,6 +143,15 @@ function readBodyWeight(value: unknown, path: string): BodyWeight {
   return { day: day(input.day, `${path}.day`), weight: numberInRange(input.weight, `${path}.weight`, 0, maxBodyWeightKg) };
 }
 
+function readMuscleSoreness(value: unknown, path: string): MuscleSoreness {
+  const input = record(value, path);
+  return {
+    day: day(input.day, `${path}.day`),
+    muscle: text(input.muscle, `${path}.muscle`),
+    level: numberInRange(input.level, `${path}.level`, 1, 3, true) as SorenessLevel,
+  };
+}
+
 export async function* readBackupRecords(chunks: AsyncIterable<string>) {
   let format: unknown;
   let version: unknown;
@@ -159,6 +168,7 @@ export async function* readBackupRecords(chunks: AsyncIterable<string>) {
       case 'sessions': yield { section: key, value: readSession(value, path), path } as const; break;
       case 'exercises': yield { section: key, value: readExercise(value, path) } as const; break;
       case 'bodyWeights': yield { section: key, value: readBodyWeight(value, path) } as const; break;
+      case 'muscleSoreness': yield { section: key, value: readMuscleSoreness(value, path) } as const; break;
     }
   }
   if ((format !== backupFormat && format !== legacyBackupFormat) || version !== 1) {

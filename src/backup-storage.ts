@@ -1,17 +1,25 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { backupFormat, readBackupRecords, validateSessionReference, validateWorkoutReferences, type BackupSession, type BackupWorkout } from '@/backup-format';
-import { getBodyWeights, getWorkoutExercises, getWorkouts, insertSessionExercises, insertWorkout, readSavedExercises, readSessions, setWorkoutActive, withDatabaseTransaction } from '@/database';
+import { getBodyWeights, getMuscleSoreness, getWorkoutExercises, getWorkouts, insertMuscleSorenessIfMissing, insertSessionExercises, insertWorkout, readSavedExercises, readSessions, setWorkoutActive, withDatabaseTransaction } from '@/database';
 
-async function* readWorkouts(db: SQLiteDatabase): AsyncGenerator<BackupWorkout> {
+type LocalWorkout = {
+  backup: BackupWorkout;
+  templatePositions: number[];
+};
+
+async function* readWorkouts(db: SQLiteDatabase): AsyncGenerator<LocalWorkout> {
   for (const { id, name, active, color, forkedFromWorkoutId } of await getWorkouts(db)) {
     const template = await getWorkoutExercises(db, id);
     yield {
-      id, name, active: Boolean(active), color, forkedFromWorkoutId,
-      exercises: template.map(({ name }) => name),
-      doubleWeightPositions: template.flatMap(({ doubleWeight }, position) => doubleWeight ? [position] : []),
-      recommendations: template.map(({ recommendedSets, recommendedReps, setupInstructions }) =>
-        recommendedSets || recommendedReps || setupInstructions ? { recommendedSets, recommendedReps, setupInstructions } : null),
+      templatePositions: template.map(({ templatePosition }) => templatePosition),
+      backup: {
+        id, name, active: Boolean(active), color, forkedFromWorkoutId,
+        exercises: template.map(({ name }) => name),
+        doubleWeightPositions: template.flatMap(({ doubleWeight }, position) => doubleWeight ? [position] : []),
+        recommendations: template.map(({ recommendedSets, recommendedReps, setupInstructions }) =>
+          recommendedSets || recommendedReps || setupInstructions ? { recommendedSets, recommendedReps, setupInstructions } : null),
+      },
     };
   }
 }
@@ -26,17 +34,22 @@ export async function exportBackup(db: SQLiteDatabase, append: (text: string) =>
     }
     await append('\n]');
   }
+  async function* readBackupWorkouts(txn: SQLiteDatabase) {
+    for await (const { backup } of readWorkouts(txn)) yield backup;
+  }
+
   async function* readBackupSessions(txn: SQLiteDatabase) {
-    for await (const { workoutId, name, startedAt, satisfaction, exercises } of readSessions(txn)) {
+    for await (const { workoutId, name, startedAt, satisfaction, exercises } of readSessions(txn, { useDisplayPositions: true })) {
       yield { workoutId, name, startedAt, satisfaction, exercises };
     }
   }
   await withDatabaseTransaction(db, async (txn) => {
     await append(`{"format":"${backupFormat}","version":1`);
-    await writeArray('workouts', readWorkouts(txn));
+    await writeArray('workouts', readBackupWorkouts(txn));
     await writeArray('sessions', readBackupSessions(txn));
     await writeArray('exercises', readSavedExercises(txn));
     await writeArray('bodyWeights', await getBodyWeights(txn));
+    await writeArray('muscleSoreness', await getMuscleSoreness(txn));
     await append('\n}\n');
   }, false);
 }
@@ -60,7 +73,8 @@ function sessionKey({ workoutId, name, startedAt, satisfaction, exercises }: Bac
 
 export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable<string>) {
   const workouts = new Map<number, BackupWorkout>();
-  const counts = { workouts: 0, sessions: 0, exercises: 0, bodyWeights: 0 };
+  const counts = { workouts: 0, sessions: 0, exercises: 0, bodyWeights: 0, muscleSoreness: 0 };
+  const added = { ...counts };
   let templateSize = 0;
   for await (const { section, value } of readBackupRecords(read())) {
     counts[section]++;
@@ -72,14 +86,14 @@ export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable
   }
   validateWorkoutReferences(workouts);
 
-  const added = { workouts: 0, sessions: 0, exercises: 0, bodyWeights: 0 };
   await withDatabaseTransaction(db, async (txn) => {
     const existing = new Map<string, number[]>();
-    const localWorkouts = new Map<number, BackupWorkout>();
+    const localWorkouts = new Map<number, LocalWorkout>();
     const incomingKeys = new Set([...workouts.values()].map(workoutKey));
     const editedCandidates = new Set<number>();
-    for await (const workout of readWorkouts(txn)) {
-      localWorkouts.set(workout.id, workout);
+    for await (const local of readWorkouts(txn)) {
+      const workout = local.backup;
+      localWorkouts.set(workout.id, local);
       const key = workoutKey(workout);
       const matches = existing.get(key) ?? [];
       matches.push(workout.id);
@@ -98,10 +112,10 @@ export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable
       const incoming = workouts.get(session.workoutId)!;
       if (existing.has(workoutKey(incoming))) continue;
       const order = exerciseOrderKey(incoming);
-      for await (const local of readSessions(txn, session.startedAt)) {
+      for await (const local of readSessions(txn, { startedAt: session.startedAt })) {
         if (local.workoutId === null || !editedCandidates.has(local.workoutId)) continue;
-        if (order !== exerciseOrderKey(localWorkouts.get(local.workoutId)!)) continue;
-        if (sessionKey(local) !== sessionKey(normalizeSession(session, local.workoutId))) continue;
+        if (order !== exerciseOrderKey(localWorkouts.get(local.workoutId)!.backup)) continue;
+        if (sessionKey(local) !== sessionKey(resolveImportedSession(session, local.workoutId))) continue;
         const matches = overlaps.get(incoming.id) ?? new Set<number>();
         matches.add(local.workoutId);
         overlaps.set(incoming.id, matches);
@@ -131,7 +145,7 @@ export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable
     }
     for (const workout of newWorkouts) {
       const id = mapped.get(workout.id)!;
-      localWorkouts.set(id, workout);
+      localWorkouts.set(id, { backup: workout, templatePositions: workout.exercises.map((_, index) => index) });
       if (workout.forkedFromWorkoutId !== null) {
         await txn.runAsync('UPDATE workouts SET forked_from_workout_id = ? WHERE id = ?', mapped.get(workout.forkedFromWorkoutId)!, id);
       }
@@ -149,27 +163,31 @@ export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable
       }))?.[0] ?? null;
     }
 
-    function normalizeSession(session: BackupSession, workoutId: number | null): BackupSession {
-      const template = workoutId === null ? undefined : localWorkouts.get(workoutId);
+    function resolveImportedSession(session: BackupSession, workoutId: number | null): BackupSession {
+      const local = workoutId === null ? undefined : localWorkouts.get(workoutId);
+      const template = local?.backup;
       return {
         ...session, workoutId,
         exercises: session.exercises.map((exercise, position) => {
           const candidate = exercise.templatePosition === undefined ? position : exercise.templatePosition;
-          const linked = candidate !== null && template?.exercises[candidate] === exercise.name;
-          return linked ? {
-            ...exercise, templatePosition: candidate,
+          if (candidate === null || !local || template?.exercises[candidate] !== exercise.name) {
+            return { ...exercise, templatePosition: null };
+          }
+          return {
+            ...exercise, templatePosition: local.templatePositions[candidate],
             doubleWeight: template.doubleWeightPositions?.includes(candidate) ?? false,
-          } : { ...exercise, templatePosition: null };
+          };
         }),
       };
     }
 
     async function addSession(session: BackupSession) {
       const workoutId = session.workoutId === null ? matchingWorkout(session) : mapped.get(session.workoutId)!;
-      const normalized = normalizeSession(session, workoutId);
+      const normalized = resolveImportedSession(session, workoutId);
       const key = sessionKey(normalized);
-      for await (const local of readSessions(txn, session.startedAt)) {
-        if (key === sessionKey(normalizeSession(local, local.workoutId ?? matchingWorkout(local)))) return;
+      for await (const local of readSessions(txn, { startedAt: session.startedAt })) {
+        // SQLite already resolves local flags against their stable template positions.
+        if (key === sessionKey({ ...local, workoutId: local.workoutId ?? matchingWorkout(local) })) return;
       }
       const { lastInsertRowId } = await txn.runAsync(
         'INSERT INTO sessions (workout_id, name, started_at, satisfaction) VALUES (?, ?, ?, ?)',
@@ -199,6 +217,9 @@ export async function importBackup(db: SQLiteDatabase, read: () => AsyncIterable
           'INSERT INTO body_weights (day, weight) VALUES (?, ?) ON CONFLICT(day) DO NOTHING', day, weight,
         );
         added.bodyWeights += result.changes;
+      } else if (item.section === 'muscleSoreness') {
+        const { changes } = await insertMuscleSorenessIfMissing(txn, item.value);
+        added.muscleSoreness += changes;
       }
     }
   });

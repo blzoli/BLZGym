@@ -57,6 +57,10 @@ Backups exported before the app was renamed can still be imported within the lim
   ],
   "bodyWeights": [
     { "day": "2026-12-01", "weight": 81.2 }
+  ],
+  "muscleSoreness": [
+    { "day": "2026-12-01", "muscle": "chest", "level": 2 },
+    { "day": "2026-12-01", "muscle": "triceps", "level": 1 }
   ]
 }
 ```
@@ -72,6 +76,10 @@ Backups exported before the app was renamed can still be imported within the lim
 | Set | `reps` is a non-negative whole number. | `weight` is the entered weight in kilograms, before doubling. `form` is an integer from 1 to 5. Both default to `null`. |
 | Saved exercise | A `name`. | `nickname`, `target`, `equipment`, and `bodyPart` are strings. `muscleGroups`, `secondaryMuscles`, and `steps` are arrays of strings. |
 | Bodyweight | A calendar `day` in `YYYY-MM-DD` format and a `weight` from 0 to 600 kg. | |
+| Muscle soreness | A local calendar `day` in `YYYY-MM-DD` format, a non-empty `muscle` identifier such as `upper-back`, and a whole-number `level` of 1 (mild), 2 (moderate), or 3 (severe). | The whole `muscleSoreness` array is optional. |
+
+The `muscleSoreness` array contains entries saved in Body. Workout-based
+soreness estimates are calculated from session history and omitted from export.
 
 Imported text fields, including comments, allow up to 2,000 UTF-16 code units.
 IDs, template positions, reps, and set weights are bounded by JavaScript's maximum
@@ -85,6 +93,10 @@ can contain up to 2 MiB of JSON text, and combined workout templates have a
 Workout IDs are references within the file. A non-null `workoutId` or
 `forkedFromWorkoutId` must refer to an entry in `workouts`. Fork references
 cannot form a cycle.
+
+Workout exercise arrays use the order shown in Manage when the backup was
+exported. Session exercises keep their recorded order. After a template reorder,
+a session exercise's `templatePosition` may differ from its index in the session.
 
 A workout can include a `recommendations` array with one entry per exercise,
 in the same order. Each entry is `null` or an object with optional
@@ -104,5 +116,7 @@ in the same order. Each entry is `null` or an object with optional
   the matched template. A stored nickname takes precedence, including an
   explicitly cleared nickname. An imported nickname can fill an absent one.
   Existing exercise details and same-day bodyweights take precedence.
-- Manual backups omit progress photos, photo links, drafts, soreness records,
-  and app settings. Android system backups and transfers have separate settings.
+- Import adds missing soreness entries by day and muscle. An existing entry for
+  the same day and muscle keeps its saved level.
+- Manual backups omit progress photos, photo links, drafts, and app settings.
+  Android system backups and transfers have separate settings.

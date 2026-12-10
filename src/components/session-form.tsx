@@ -9,7 +9,7 @@ import { useSessionFeedback } from '@/components/session-feedback';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { maxBackupFieldLength } from '@/data-limits';
-import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type FormRating, type SavedExercise, type SessionExercise, type Workout, type WorkoutExercise } from '@/database';
+import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type FormRating, type SavedExercise, type SessionExercise, type StoredWorkoutExercise, type Workout } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
@@ -33,14 +33,14 @@ type DraftExercise = Omit<DraftExerciseInput, 'sets'> & {
 
 type SessionFormProps = {
   workout: Workout & { forkedFromName?: string | null };
-  template?: WorkoutExercise[];
+  template: StoredWorkoutExercise[];
   startedAt: string;
   previous: Awaited<ReturnType<typeof getPreviousExercises>>;
   discarded?: DiscardedSession;
   onClose: () => void | Promise<void>;
 };
 
-export default function SessionForm({ workout, template = [], startedAt, previous, discarded, onClose }: SessionFormProps) {
+export default function SessionForm({ workout, template, startedAt, previous, discarded, onClose }: SessionFormProps) {
   const db = useSQLiteContext();
   const feedback = useSessionFeedback();
   const { unit, busy: unitBusy } = useWeightUnit();
@@ -60,12 +60,13 @@ export default function SessionForm({ workout, template = [], startedAt, previou
   const [error, setError] = useState('');
   const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [draft, setDraft] = useState(() => {
-    const initial: DraftExerciseInput[] = discarded?.exercises ?? template.map((exercise, templatePosition) => ({
-      ...exercise, templatePosition, comment: '', sets: [blankSet],
+    const templateByPosition = new Map(template.map((exercise) => [exercise.templatePosition, exercise]));
+    const initial: DraftExerciseInput[] = discarded?.exercises ?? template.map((exercise) => ({
+      ...exercise, comment: '', sets: [blankSet],
     }));
     const exercises: DraftExercise[] = initial.map(({ name, sets, ...details }, index) => {
       const candidate = details.templatePosition === undefined ? index : details.templatePosition;
-      const linked = candidate === null ? undefined : template[candidate];
+      const linked = candidate === null ? undefined : templateByPosition.get(candidate);
       const templatePosition = linked?.name === name ? candidate : null;
       return {
         ...details,
@@ -348,6 +349,10 @@ export default function SessionForm({ workout, template = [], startedAt, previou
                 </Panel>
               );
             })}
+            <Button title="Add set" disabled={busy} onPress={() => {
+              const id = nextSetId.current++;
+              updateExercise(index, (item) => ({ ...item, sets: [...item.sets, { id, reps: '', weight: null }] }));
+            }} />
             <Field
               accessibilityLabel={`${name} comment`}
               maxLength={maxBackupFieldLength}
@@ -358,10 +363,6 @@ export default function SessionForm({ workout, template = [], startedAt, previou
               multiline
               onChangeText={(comment) => updateExercise(index, (item) => ({ ...item, comment }))}
             />
-            <Button title="Add set" disabled={busy} onPress={() => {
-              const id = nextSetId.current++;
-              updateExercise(index, (item) => ({ ...item, sets: [...item.sets, { id, reps: '', weight: null }] }));
-            }} />
           </Panel>
         );
       })}

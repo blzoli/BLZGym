@@ -228,17 +228,18 @@ type ExerciseRowProps = {
 
 const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPress, onCopy, onEdit }: ExerciseRowProps) {
   const groups = expanded ? getMuscleGroups(item) : [];
+  const nickname = item.nickname ? `Nickname: ${item.nickname}` : '';
   return (
     <Panel flush>
       <TouchableRipple
         accessibilityRole="button"
-        accessibilityLabel={choosing ? `Add ${item.name}, ${item.target ?? 'custom exercise'}` : undefined}
+        accessibilityLabel={choosing ? [`Add ${item.name}`, nickname, item.target ?? 'custom exercise'].filter(Boolean).join(', ') : undefined}
         accessibilityState={choosing ? undefined : { expanded }}
         onPress={() => onPress(item)}
         style={styles.row}>
         <View style={styles.rowContent}>
           <ExerciseLabel name={item.name} />
-          {!!item.nickname && <Label>{item.nickname}</Label>}
+          {nickname !== '' && <Label>{nickname}</Label>}
           <Text style={{ color: colors.textSecondary }}>
             {[item.target, item.equipment].filter(Boolean).join(' · ') || 'Custom exercise'}
           </Text>

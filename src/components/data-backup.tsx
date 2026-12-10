@@ -65,9 +65,9 @@ export default function DataBackup() {
       try {
         const { added, counts } = await importBackup(db, () => readBackupText(file));
         if (Object.values(added).some((count) => count > 0)) {
-          setMessage(`Imported ${added.workouts} workouts, ${added.sessions} sessions, ${added.exercises} exercise entries, and ${added.bodyWeights} bodyweight entries.`);
+          setMessage(`Imported ${added.workouts} workouts, ${added.sessions} sessions, ${added.exercises} exercise entries, ${added.bodyWeights} bodyweight entries, and ${added.muscleSoreness} soreness entries.`);
         } else if (Object.values(counts).some((count) => count > 0)) {
-          setMessage(`No new entries. The file contains ${counts.sessions} sessions. Matching records were skipped.`);
+          setMessage(`No new entries. The file contains ${counts.sessions} sessions and ${counts.muscleSoreness} soreness entries. Matching records were skipped.`);
         } else {
           setMessage('This backup is empty.');
         }

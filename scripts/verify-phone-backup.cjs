@@ -31,7 +31,7 @@ async function verifyBackup(filename) {
     }
     yield decoder.decode();
   }
-  const counts = { workouts: 0, sessions: 0, exercises: 0, bodyWeights: 0 };
+  const counts = { workouts: 0, sessions: 0, exercises: 0, bodyWeights: 0, muscleSoreness: 0 };
   const workouts = new Map();
   let templateSize = 0;
   for await (const { section, value } of readBackupRecords(readText())) {
@@ -47,7 +47,7 @@ async function verifyBackup(filename) {
     if (item.section === 'sessions') validateSessionReference(item.value, item.path, workouts);
   }
   if (Object.values(counts).every((count) => count === 0)) throw new Error('The backup is empty.');
-  console.log(`Verified backup with ${counts.workouts} workouts, ${counts.sessions} sessions, ${counts.exercises} exercise entries, and ${counts.bodyWeights} bodyweight entries.`);
+  console.log(`Verified backup with ${counts.workouts} workouts, ${counts.sessions} sessions, ${counts.exercises} exercise entries, ${counts.bodyWeights} bodyweight entries, and ${counts.muscleSoreness} soreness entries.`);
 }
 
 verifyBackup(process.argv[2]).catch((error) => {
