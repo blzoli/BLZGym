@@ -1,6 +1,6 @@
-import { type SQLiteDatabase } from 'expo-sqlite';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, ToastAndroid, View } from 'react-native';
 import { SegmentedButtons, Text } from 'react-native-paper';
 import { labelForSlug } from 'react-native-body-parts-anatomy';
 
@@ -10,7 +10,7 @@ import SessionDetails, { TrendMarker } from '@/components/session-details';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
-import { getBodyWeights, getProgressPhotos, getSessions, type ProgressPhoto } from '@/database';
+import { getBodyWeights, getProgressPhotos, getSessions, unlinkProgressPhoto, type ProgressPhoto } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { emptySuggestions, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
@@ -38,7 +38,8 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   view: CalendarView;
   onViewChange: (view: CalendarView) => void;
 }) {
-  const { items, loading, error } = useCachedList(loadCalendar, calendarPreviews);
+  const db = useSQLiteContext();
+  const { items, loading, error, refresh } = useCachedList(loadCalendar, calendarPreviews);
   const snapshot = items[0];
   const sessions = snapshot?.sessions ?? emptySessions;
   const photos = snapshot?.photos ?? emptyPhotos;
@@ -54,6 +55,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [showPeriodPhotos, setShowPeriodPhotos] = useState(false);
   const [openGroup, setOpenGroup] = useState<{ period: CalendarView; key: string } | null>(null);
+  const [unlinking, setUnlinking] = useState(false);
   const selectedDay = dayKey(date);
   const days = monthCalendarDays(date);
   const daySessions = sessionsByDay.get(selectedDay) ?? emptySessions;
@@ -78,6 +80,28 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   function changePage(direction: number) {
     if (view === 'day') return;
     setPages((current) => ({ ...current, [view]: Math.min(lastPage, Math.max(0, page + direction)) }));
+  }
+
+  async function unlinkPhoto(photo: ProgressPhoto) {
+    setUnlinking(true);
+    try {
+      const { changes } = await unlinkProgressPhoto(db, photo);
+      await refresh();
+      if (changes > 0 && Platform.OS === 'android') {
+        ToastAndroid.show('Photo unlinked.', ToastAndroid.SHORT);
+      }
+    } catch {
+      Alert.alert('Could not unlink the photo', 'Try again.');
+    } finally {
+      setUnlinking(false);
+    }
+  }
+
+  function confirmUnlink(photo: ProgressPhoto) {
+    Alert.alert('Unlink this photo?', 'This removes the link from BLZGym. The photo stays on your device.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unlink', style: 'destructive', onPress: () => void unlinkPhoto(photo) },
+    ], { cancelable: true });
   }
 
   return (
@@ -249,7 +273,11 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
             {openGroup.period === 'day' && photoDays.has(openGroup.key) && (
               <Panel>
                 <Label heading>Progress photos</Label>
-                <ProgressPhotoList photos={photos.filter(({ day }) => day === openGroup.key)} />
+                <ProgressPhotoList
+                  photos={photos.filter(({ day }) => day === openGroup.key)}
+                  onUnlink={confirmUnlink}
+                  unlinkDisabled={unlinking}
+                />
               </Panel>
             )}
             {firstMonth && lastMonth && (

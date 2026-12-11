@@ -4,6 +4,7 @@ import { SegmentedButtons } from 'react-native-paper';
 
 import DataBackup from '@/components/data-backup';
 import DiscardedWorkouts from '@/components/discarded-workouts';
+import { AutoLinkProgressPhotos } from '@/components/progress-photos';
 import { Label, NavigationRow, Panel, Screen } from '@/components/workout-ui';
 import { setBodyDiagram, type BodyDiagram } from '@/database';
 import { useBodyDiagram } from '@/hooks/use-body-diagram';
@@ -61,6 +62,7 @@ export default function Settings() {
         />
         {weightUnit.error && <Label>{weightUnit.error}</Label>}
       </Panel>
+      <AutoLinkProgressPhotos />
       <DataBackup />
       <NavigationRow title="Discarded sessions" onPress={() => setShowDiscarded(true)} />
     </Screen>

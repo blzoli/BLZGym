@@ -501,12 +501,32 @@ export function getProgressPhotos(db: SQLiteDatabase) {
   return db.getAllAsync<ProgressPhoto>('SELECT id, day, uri FROM progress_photos ORDER BY day DESC, id DESC');
 }
 
+function insertProgressPhotoIfMissing(db: SQLiteDatabase, day: string, uri: string) {
+  return db.runAsync('INSERT INTO progress_photos (day, uri) VALUES (?, ?) ON CONFLICT(day, uri) DO NOTHING', day, uri);
+}
+
 export async function saveProgressPhoto(db: SQLiteDatabase, day: string, uri: string, id?: number) {
   if (id !== undefined) {
     await db.runAsync('UPDATE progress_photos SET uri = ? WHERE id = ?', uri, id);
     return;
   }
-  await db.runAsync('INSERT INTO progress_photos (day, uri) VALUES (?, ?) ON CONFLICT(day, uri) DO NOTHING', day, uri);
+  await insertProgressPhotoIfMissing(db, day, uri);
+}
+
+export async function linkProgressPhotos(db: SQLiteDatabase, photos: readonly Pick<ProgressPhoto, 'day' | 'uri'>[]) {
+  if (!photos.length) return 0;
+  return withDatabaseTransaction(db, async (txn) => {
+    let linked = 0;
+    for (const { day, uri } of photos) {
+      linked += (await insertProgressPhotoIfMissing(txn, day, uri)).changes;
+    }
+    return linked;
+  });
+}
+
+export function unlinkProgressPhoto(db: SQLiteDatabase, { id, day, uri }: ProgressPhoto) {
+  // SQLite can reuse row IDs. Match the link shown in the confirmation.
+  return db.runAsync('DELETE FROM progress_photos WHERE id = ? AND day = ? AND uri = ?', id, day, uri);
 }
 
 export function getMuscleSoreness(db: SQLiteDatabase) {

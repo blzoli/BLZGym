@@ -60,8 +60,13 @@ catalog is bundled with the app and works offline.
 
 ### Progress photos
 
-Link an existing gallery photo to a date under **Body → Progress photos**. Browse linked photos newest first or open them from calendar days and
-weekly or monthly summaries. BLZGym stores a read-only reference, so the
+Use **Settings → Auto-link progress pictures** to select several gallery photos
+and link them to the dates recorded by the camera. For a photo without a
+valid capture date, choose the date under **Body → Progress photos**.
+
+Browse linked photos newest first or open them from calendar days and weekly or
+monthly summaries. In a calendar day's details, tap the red trash can above a
+photo and confirm to unlink it. BLZGym stores a read-only reference, so the
 original stays in the gallery. Photo linking uses the Android system Photo
 Picker and requires the standalone BLZGym build on Android 13 or later.
 

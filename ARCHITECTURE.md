@@ -34,7 +34,7 @@ BLZGym is a local-first gym log built with Expo, Expo Router, React Native, and 
 
 ## Progress photos
 
-[The native photo picker module](modules/progress-photo-picker) uses Android's system picker and requests persistent read-only access to the selected URI. SQLite stores that URI and its date. The app does not duplicate or delete the original gallery file. A missing photo can be relinked. Photo linking requires Android 13 or later and a native BLZGym build with the module included. Expo Go can run the rest of the app.
+[The native photo picker module](modules/progress-photo-picker) uses Android's system picker and requests persistent read-only access to linked URIs. Body links a single photo to a chosen day and can relink an unavailable photo. Settings reads EXIF `DateTimeOriginal` from each selected photo in the background. It uses the capture day recorded by the camera and reports skipped photos. SQLite stores the day and URI, and batch linking inserts missing pairs in one transaction. Calendar day details can unlink an individual photo by removing its SQLite row. Gallery originals stay on the device. Photo linking requires Android 13 or later and a native BLZGym build with the module included. Expo Go can run the rest of the app.
 
 ## Backup and future sync
 
