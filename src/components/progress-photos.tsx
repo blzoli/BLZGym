@@ -2,12 +2,12 @@ import { requireOptionalNativeModule } from 'expo';
 import { Image } from 'expo-image';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { TouchableRipple, useTheme } from 'react-native-paper';
+import { Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { Button, Label, NavigationRow, Panel } from '@/components/workout-ui';
-import { appColors } from '@/constants/theme';
+import { appColors, listGap } from '@/constants/theme';
 import { getProgressPhotos, linkProgressPhotos, saveProgressPhoto, type ProgressPhoto } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 
@@ -20,6 +20,7 @@ const picker = requireOptionalNativeModule<{
   pickPhotosWithCaptureDates?(): Promise<PickedPhoto[] | null>;
 }>('ProgressPhotoPicker');
 const photoPreviews = new WeakMap<SQLiteDatabase, ProgressPhoto[][]>();
+const photosPerPage = 5;
 
 async function loadPhotos(db: SQLiteDatabase) {
   return [await getProgressPhotos(db)];
@@ -87,10 +88,29 @@ export default function ProgressPhotos({ day }: { day: string }) {
   const { items, loading, error: loadError, refresh } = useCachedList(loadPhotos, photoPreviews);
   const [expanded, setExpanded] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
   const available = picker?.isAvailable() ?? false;
+  const photos = items[0];
+  const photoPages = useMemo(() => {
+    const pages: ProgressPhoto[][] = [];
+    // The database returns photos in day order, with photos from the same day together.
+    for (const photo of photos ?? []) {
+      const currentPage = pages.at(-1);
+      if (currentPage?.[0].day === photo.day && currentPage.length < photosPerPage) {
+        currentPage.push(photo);
+      } else {
+        pages.push([photo]);
+      }
+    }
+    return pages;
+  }, [photos]);
+  const pageCount = photoPages.length;
+  const lastPage = Math.max(0, pageCount - 1);
+
+  if (page > lastPage) setPage(lastPage);
 
   async function linkPhoto(photo?: ProgressPhoto) {
     if (!picker || !available || pending.current) return;
@@ -124,7 +144,23 @@ export default function ProgressPhotos({ day }: { day: string }) {
           {viewing && (loading ? <Label>Loading progress photos…</Label> : loadError ? (
             <Label>Could not load progress photos.</Label>
           ) : (
-            <ProgressPhotoList photos={items[0] ?? []} onRelink={available && !busy ? linkPhoto : undefined} />
+            <>
+              {pageCount > 1 && (
+                <View style={styles.pageControls}>
+                  <Button title="‹" accessibilityLabel="Previous photo page" disabled={page === 0}
+                    onPress={() => setPage((current) => Math.max(0, current - 1))} />
+                  <Text variant="bodyMedium" accessibilityLiveRegion="polite" style={styles.pageLabel}>
+                    Page {page + 1} of {pageCount}
+                  </Text>
+                  <Button title="›" accessibilityLabel="Next photo page" disabled={page === lastPage}
+                    onPress={() => setPage((current) => Math.min(lastPage, current + 1))} />
+                </View>
+              )}
+              <ProgressPhotoList
+                photos={photoPages[page] ?? []}
+                onRelink={available && !busy ? linkPhoto : undefined}
+              />
+            </>
           ))}
         </Panel>
       )}
@@ -193,6 +229,8 @@ function Photo({ photo, onRelink, onUnlink, unlinkDisabled }: PhotoActions & { p
 }
 
 const styles = StyleSheet.create({
+  pageControls: { flexDirection: 'row', alignItems: 'center', gap: listGap },
+  pageLabel: { flex: 1, textAlign: 'center' },
   photoHeader: { flexDirection: 'row', alignItems: 'center' },
   photoDate: { flex: 1 },
   unlinkButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
