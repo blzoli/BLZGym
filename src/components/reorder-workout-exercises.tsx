@@ -248,6 +248,7 @@ function DragHandle({ name, index, count, scrollGesture, onStart, onMove, onFini
   return (
     <GestureDetector gesture={gesture} touchAction="none">
       <View
+        testID={`reorder-handle-${index}`}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={name}

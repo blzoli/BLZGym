@@ -1,0 +1,6 @@
+# Open the Camera album containing the runner's two synthetic images. The
+# newest item within that album is the dated fixture.
+appId: com.zolgym.app.regression
+---
+- tapOn: Albums
+- tapOn: Camera

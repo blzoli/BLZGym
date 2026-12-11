@@ -100,6 +100,56 @@ and run:
 npx.cmd expo run:android
 ```
 
+### Regression testing
+
+Use Node.js 24 and run the fast suite from the project folder. GitHub Actions
+runs the same suite, the TypeScript check, and the Android bundle check on
+pushes and pull requests.
+
+```powershell
+npm.cmd ci
+npm.cmd test
+```
+
+For native coverage, start a dedicated Android 15 (API 35) Google APIs
+emulator with English (United States) selected and an empty Camera album.
+Set up the Android SDK and JDK, and put
+[Maestro CLI](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli)
+on `PATH`. The Windows emulator checks were run with Maestro 2.2.0. On
+Windows use Ninja 1.12 or newer on `PATH`, or set
+`BLZGYM_REGRESSION_NINJA` to the executable. The runner also recognizes the
+Ninja installation under `.expo/cmake-local` from the phone build setup. If
+`android/` has yet to be generated, run
+`npx.cmd expo prebuild --platform android --no-install` once.
+
+```powershell
+npm.cmd run test:android
+npm.cmd run test:android -- --serial emulator-5554 --case photos
+```
+
+Use `BLZGYM_MAESTRO` for a Maestro launcher outside `PATH`. Use `--case` to
+repeat one feature and `--apk` to reuse a previously built regression APK.
+Run `npm.cmd run test:android -- --help` for the case names. The runner uses
+the standalone `com.zolgym.app.regression` package signed with the Android
+debug key. It resets and starts that package before each independent flow and
+stages synthetic files on the emulator. JUnit reports, screenshots, and logs
+go under `.expo/regression/`.
+
+| Feature | Regression tests |
+| --- | --- |
+| Startup and Android Back | [Navigation flow](tests/android/flows/navigation.yaml) and [legacy migrations](tests/database/body-and-migrations.test.cjs) |
+| Catalog and custom exercises | [Catalog and weight input](tests/logic/catalog-and-body.test.cjs) and [catalog flow](tests/android/flows/catalog.yaml) |
+| Workout split, edits, reorder, and forks | [Workout storage](tests/database/workouts-and-sessions.test.cjs) and [workout flow](tests/android/flows/workouts.yaml) |
+| Session logging and recovery | [Session storage](tests/database/workouts-and-sessions.test.cjs) and [recovery flow](tests/android/flows/sessions.yaml) |
+| Body, settings, and Progress | [Body storage](tests/database/body-and-migrations.test.cjs), [progress calculations](tests/logic/progress.test.cjs), and [progress flow](tests/android/flows/progress.yaml) |
+| Progress photos | [Photo linking and unlinking](tests/android/flows/photos.yaml) and [relinking](tests/android/flows/photos-relink.yaml) |
+| Backup validation, merging, and sharing | [Streaming and SQLite merge](tests/backup/stream-and-merge.test.cjs), [backup flow](tests/android/flows/backup.yaml), and [restore flow](tests/android/flows/backup-restore.yaml) |
+
+Test files describe their setup and name the behavior each assertion checks.
+The [known backup defects](tests/backup/known-defects.test.cjs) are marked as
+expected failures only when they produce the documented result. A different
+failure or a fix fails the fast suite and calls for reviewing the marker.
+
 ### Android release signing
 
 Run `install-phone.ps1` for a first install and `update-phone.ps1` for later

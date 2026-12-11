@@ -1,0 +1,45 @@
+// Applied only by the Android regression runner. Use release dependencies and
+// an embedded JS bundle, with a separate debuggable package signed by the debug key.
+gradle.lifecycle.beforeProject { project ->
+    if (project.rootProject.projectDir != gradle.startParameter.currentDir) return
+
+    // Match the short object paths used by the existing Windows phone build.
+    def ninja = System.getenv('BLZGYM_REGRESSION_NINJA')
+    if (ninja) {
+        ['com.android.library', 'com.android.application'].each { plugin ->
+            project.pluginManager.withPlugin(plugin) {
+                project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                    // React Native supplies the app's CMake path in its own finalizeDsl callback.
+                    if (project.path == ':app' || android.externalNativeBuild.cmake.path != null) {
+                        android.externalNativeBuild.cmake.buildStagingDirectory =
+                            project.rootProject.file('../.expo/cxx/' + Integer.toUnsignedString(project.name.hashCode(), 36))
+                        android.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                            project.name == 'app' ? '-DCMAKE_OBJECT_PATH_MAX=245' : '-DCMAKE_OBJECT_PATH_MAX=175')
+                        android.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_MAKE_PROGRAM=' + ninja)
+                    }
+                }
+            }
+        }
+    }
+
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            def components = project.extensions.getByName('androidComponents')
+            components.beforeVariants(components.selector().all()) { variant ->
+                variant.enable = variant.buildType == 'regression'
+            }
+            components.finalizeDsl { android ->
+                def regression = android.buildTypes.create('regression')
+                regression.initWith(android.buildTypes.getByName('release'))
+                regression.applicationIdSuffix = '.regression'
+                regression.matchingFallbacks = ['release']
+                regression.debuggable = true
+                regression.minifyEnabled = false
+                regression.shrinkResources = false
+                regression.signingConfig = android.signingConfigs.getByName('debug')
+                // Compile app codegen against the release React Native prefab ABI.
+                regression.externalNativeBuild.cmake.arguments('-DCMAKE_BUILD_TYPE=Release')
+            }
+        }
+    }
+}

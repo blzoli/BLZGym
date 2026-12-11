@@ -1,0 +1,102 @@
+# Create a blue archived template, activate it, and stage an order change in
+# Manage. Verify the saved first exercise, its nickname/guidance when logging,
+# and that each fork entry point archives its predecessor.
+appId: com.zolgym.app.regression
+name: Workout editing and both fork entry points preserve the active split and archive
+---
+- extendedWaitUntil:
+    visible: Manage
+    timeout: 30000
+- tapOn: Manage
+- tapOn: Make workout
+- tapOn: Save workout
+- assertVisible: Enter a workout name and add at least one exercise.
+- tapOn: Workout name
+- inputText: Regression Upper
+- hideKeyboard
+- tapOn: Sky blue
+- tapOn: Add exercise
+- runFlow:
+    file: shared/pick-exercise.yaml
+    env:
+      EXERCISE: barbell bench press
+- scrollUntilVisible:
+    element: Add exercise
+    direction: DOWN
+- tapOn: Add exercise
+- runFlow:
+    file: shared/pick-exercise.yaml
+    env:
+      EXERCISE: push-up
+- scrollUntilVisible:
+    element: Save workout
+    direction: DOWN
+- tapOn: Save workout
+- tapOn: Workouts
+- assertVisible: No active workouts. Manage your Archive to add one to your split.
+- tapOn: Archive
+- tapOn: View Regression Upper
+- assertVisible: '(?i)^barbell bench press$'
+- pressKey: back
+- tapOn: Edit workouts
+- tapOn: Active split, Regression Upper
+- tapOn: Active
+- tapOn: Done editing workouts
+- assertVisible: Start Regression Upper
+- tapOn: Manage
+- tapOn: Manage workouts
+- tapOn: Open Regression Upper
+- tapOn: Reorder exercises
+- assertVisible:
+    id: reorder-handle-1
+- swipe:
+    from:
+      id: reorder-handle-1
+    direction: UP
+    duration: 750
+- assertVisible:
+    text: push-up
+    above: '(?i)^barbell bench press$'
+- tapOn: Done
+- tapOn: Options for push-up
+- tapOn: Give nickname
+- tapOn: Nickname for push-up
+- inputText: Fixture floor press
+- hideKeyboard
+- scrollUntilVisible:
+    element: Recommended reps for push-up
+    direction: DOWN
+- tapOn: Recommended reps for push-up
+- inputText: 8-12 clean reps
+- hideKeyboard
+- scrollUntilVisible:
+    element: Save workout details
+    direction: DOWN
+- tapOn: Save workout details
+- tapOn: Workouts
+- tapOn: Start Regression Upper
+- assertVisible: Options for Fixture floor press
+- assertVisible: Recommended reps · 8-12 clean reps
+- pressKey: back
+- tapOn: Discard
+- tapOn: Edit workouts
+- tapOn: Fork Regression Upper
+- scrollUntilVisible:
+    element: Save fork
+    direction: DOWN
+- tapOn: Save fork
+- tapOn: Done editing workouts
+- assertVisible: 'Start Regression Upper \(fork\)'
+- tapOn: Archive
+- assertVisible: View Regression Upper
+- tapOn: Manage
+- tapOn: 'Fork Regression Upper \(fork\)'
+- scrollUntilVisible:
+    element: Save fork
+    direction: DOWN
+- tapOn: Save fork
+- tapOn: Workouts
+- tapOn: Active
+- assertVisible: 'Start Regression Upper \(fork\) \(fork\)'
+- tapOn: Archive
+- assertVisible: 'View Regression Upper \(fork\)'

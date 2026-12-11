@@ -1,0 +1,27 @@
+# Import a valid fixture and repeat it to check deduplication. Then verify that
+# a malformed file reports failure before opening the native share sheet.
+appId: com.zolgym.app.regression
+name: DocumentsUI imports and deduplicates data, rejects malformed JSON, and opens backup sharing
+---
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 30000
+- runFlow: shared/import-history.yaml
+- tapOn: Import backup
+- runFlow:
+    file: shared/pick-download.yaml
+    env:
+      FILE: ${HISTORY_FILE}
+- assertVisible: 'No new entries.*Matching records were skipped\.'
+- tapOn: Import backup
+- runFlow:
+    file: shared/pick-download.yaml
+    env:
+      FILE: ${INVALID_FILE}
+- assertVisible: 'Could not import the backup\. No data was changed\..*'
+- tapOn: Export backup
+- extendedWaitUntil:
+    visible: '(?i).*blzgym-backup-.*\.json.*|sharing file|share blzgym backup'
+    timeout: 20000
+- pressKey: back
+- assertVisible: Export backup

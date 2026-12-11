@@ -35,6 +35,7 @@ export default function SorenessDiagram({ gender, suggested, selected, onPress }
         buttons={[{ value: 'front', label: 'Front' }, { value: 'back', label: 'Back' }]}
       />
       <BodySilhouette
+        testID="soreness-diagram"
         gender={gender}
         view={view}
         selectByGroup

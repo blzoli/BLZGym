@@ -1,0 +1,61 @@
+# Start with bundled data only. Name and muscle searches must open the correct
+# entry, and a copied variation must retain instructions and become selectable.
+appId: com.zolgym.app.regression
+name: Catalog search and variation creation preserve instructions in the workout picker
+---
+- extendedWaitUntil:
+    visible: Manage
+    timeout: 30000
+- tapOn: Manage
+- tapOn: Manage and search exercises
+- tapOn: Search exercises
+- inputText: barbell bench pres
+- hideKeyboard
+- tapOn: '(?i)^barbell bench press$'
+- assertVisible: 'Muscle groups · Chest.*'
+- scrollUntilVisible:
+    element: '1\. Lie flat on a bench.*'
+    direction: DOWN
+- scrollUntilVisible:
+    element: Copy as variation
+    direction: UP
+- tapOn: Copy as variation
+- assertVisible: Exercise variation
+# Place the cursor after the prefilled name before deleting it.
+- tapOn:
+    text: Custom exercise name
+    point: 96%,50%
+- eraseText: 40
+- inputText: Regression chest variation
+- hideKeyboard
+- scrollUntilVisible:
+    element: Save exercise
+    direction: DOWN
+- tapOn: Save exercise
+- assertVisible: Regression chest variation
+- assertVisible: 'Muscle groups · Chest.*'
+- assertVisible: 'Human body diagram, male, front view'
+- scrollUntilVisible:
+    element: '1\. Lie flat on a bench.*'
+    direction: DOWN
+- scrollUntilVisible:
+    element: Search exercises
+    direction: UP
+- assertVisible: Search mode, Both
+- tapOn:
+    text: Search exercises
+    point: 96%,50%
+- eraseText: 40
+- inputText: regression pectorals
+- hideKeyboard
+- scrollUntilVisible:
+    element: Regression chest variation
+    direction: UP
+- tapOn: Back
+- tapOn: Make workout
+- tapOn: Add exercise
+- runFlow:
+    file: shared/pick-exercise.yaml
+    env:
+      EXERCISE: Regression chest variation
+- assertVisible: Regression chest variation

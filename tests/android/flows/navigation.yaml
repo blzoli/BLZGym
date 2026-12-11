@@ -1,0 +1,29 @@
+# Clean startup verifies all five tabs. Android Back closes the workout editor,
+# leaves the Workouts root visible, and returns Progress from Statistics to Calendar.
+appId: com.zolgym.app.regression
+name: All five tabs open and Android Back returns to the owning view
+---
+- extendedWaitUntil:
+    visible: Use the manage tab to make your first workout.
+    timeout: 30000
+- pressKey: back
+- assertVisible: Use the manage tab to make your first workout.
+- tapOn: Manage
+- tapOn: Make workout
+- assertVisible: Workout name
+- pressKey: back
+- assertVisible: Manage and search exercises
+- tapOn: Body
+- assertVisible: Muscle soreness
+- tapOn: Progress
+- assertVisible: Previous month
+- tapOn: 'Progress views,.*'
+- tapOn: Statistics
+- assertVisible: Find a logged exercise
+- pressKey: back
+- assertVisible: Previous month
+- tapOn: Settings
+- assertVisible: Body diagram
+- assertVisible: Data backup
+- tapOn: Workouts
+- assertVisible: Use the manage tab to make your first workout.

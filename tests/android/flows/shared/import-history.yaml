@@ -1,0 +1,16 @@
+# Populate a clean app through Settings and Android DocumentsUI. The history
+# fixture should add one template, two sessions, and both kinds of Body records.
+appId: com.zolgym.app.regression
+---
+- tapOn: Settings
+- scrollUntilVisible:
+    element: Import backup
+    direction: DOWN
+- tapOn: Import backup
+- runFlow:
+    file: pick-download.yaml
+    env:
+      FILE: ${HISTORY_FILE}
+- extendedWaitUntil:
+    visible: Imported 1 workouts, 2 sessions, 1 exercise entries, 2 bodyweight entries, and 1 soreness entries.
+    timeout: 15000

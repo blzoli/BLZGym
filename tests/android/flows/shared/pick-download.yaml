@@ -1,0 +1,11 @@
+# Select a uniquely named synthetic backup from the Android 15 Downloads root.
+# DocumentsUI remembers its last root, so switch only when the file is absent.
+appId: com.zolgym.app.regression
+---
+- runFlow:
+    when:
+      notVisible: ${FILE}
+    commands:
+      - tapOn: Show roots
+      - tapOn: Downloads
+- tapOn: ${FILE}

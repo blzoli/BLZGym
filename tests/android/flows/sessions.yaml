@@ -1,0 +1,140 @@
+# Use seeded history with a 25 kg bench set. Check incomplete-entry validation,
+# copy and inheritance, and saving after process death or an explicit discard.
+appId: com.zolgym.app.regression
+name: Session inputs and one-off changes survive force-stop and explicit discard
+---
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 30000
+- runFlow: shared/import-history.yaml
+- tapOn: Workouts
+- tapOn: Start Regression Strength
+- assertVisible: Options for Fixture press
+- assertVisible:
+    text: 'Form 3 out of 5,.*'
+    checked: true
+- scrollUntilVisible:
+    element: Save session
+    direction: DOWN
+- tapOn: Save session
+- assertVisible: Enter a whole number of reps for each set, or remove the empty set.
+- scrollUntilVisible:
+    element: 'Copy weight: 25 kg from last session.*'
+    direction: UP
+- tapOn: 'Copy weight: 25 kg from last session.*'
+- assertVisible: '25'
+- tapOn: Fixture press, set 1 reps
+- inputText: '8'
+- hideKeyboard
+- tapOn: 'Form 4 out of 5,.*'
+- scrollUntilVisible:
+    element: Add set
+    direction: DOWN
+- tapOn: Add set
+- scrollUntilVisible:
+    element: Fixture press, set 2 reps
+    direction: DOWN
+# Set 2 should display the same 25 kg without typing a second weight.
+- assertVisible:
+    text: '25'
+    below: Set 2
+- tapOn: Fixture press, set 2 reps
+- inputText: '6'
+- hideKeyboard
+- scrollUntilVisible:
+    element: Fixture press comment
+    direction: DOWN
+- tapOn: Fixture press comment
+- inputText: Recovery fixture comment
+- hideKeyboard
+- tapOn: Add one-off exercise
+- runFlow:
+    file: shared/pick-exercise.yaml
+    env:
+      EXERCISE: push-up
+- scrollUntilVisible:
+    element: Options for push-up
+    direction: DOWN
+- tapOn: Options for push-up
+- tapOn: Replace
+- runFlow:
+    file: shared/pick-exercise.yaml
+    env:
+      EXERCISE: barbell full squat
+- scrollUntilVisible:
+    element: barbell full squat, set 1 reps
+    direction: DOWN
+- tapOn: barbell full squat, set 1 reps
+- inputText: '9'
+- hideKeyboard
+- scrollUntilVisible:
+    element: Satisfaction 8 out of 10
+    direction: DOWN
+- tapOn: Satisfaction 8 out of 10
+- assertVisible:
+    text: Satisfaction 8 out of 10
+    checked: true
+- assertVisible: Clear rating
+# Restart the process without using the app's Discard action.
+- stopApp
+- launchApp:
+    stopApp: false
+- tapOn: Settings
+- scrollUntilVisible:
+    element: Discarded sessions
+    direction: DOWN
+- tapOn: Discarded sessions
+- tapOn: Resume Regression Strength
+- scrollUntilVisible:
+    element: Recovery fixture comment
+    direction: DOWN
+- assertVisible: Recovery fixture comment
+- assertNotVisible: Options for push-up
+- scrollUntilVisible:
+    element: barbell full squat, set 1 reps
+    direction: DOWN
+- assertVisible:
+    text: '9'
+    below: Options for barbell full squat
+- scrollUntilVisible:
+    element: Save session
+    direction: DOWN
+- assertVisible: Clear rating
+- tapOn: Save session
+- extendedWaitUntil:
+    visible: No discarded sessions.
+    timeout: 15000
+
+# Make another edit and explicitly discard from Android Back. It should be
+# resumable with the comment intact, then disappear once completed.
+- pressKey: back
+- tapOn: Workouts
+- tapOn: Start Regression Strength
+- tapOn: Fixture press, set 1 reps
+- inputText: '5'
+- hideKeyboard
+- scrollUntilVisible:
+    element: Fixture press comment
+    direction: DOWN
+- tapOn: Fixture press comment
+- inputText: Explicit discard fixture
+- hideKeyboard
+- pressKey: back
+- tapOn: Discard
+- tapOn: Settings
+- scrollUntilVisible:
+    element: Discarded sessions
+    direction: DOWN
+- tapOn: Discarded sessions
+- tapOn: Resume Regression Strength
+- scrollUntilVisible:
+    element: Explicit discard fixture
+    direction: DOWN
+- assertVisible: Explicit discard fixture
+- scrollUntilVisible:
+    element: Save session
+    direction: DOWN
+- tapOn: Save session
+- extendedWaitUntil:
+    visible: No discarded sessions.
+    timeout: 15000

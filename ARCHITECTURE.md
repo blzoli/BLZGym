@@ -46,6 +46,8 @@ Manual backups include workout templates, completed sessions, saved exercises, b
 
 See the [README](README.md) for Expo Go and native Android setup. Use `npx tsc --noEmit` for the type check and `npx expo export --platform android --output-dir .expo/verification-export` to verify Android bundling. Use a device or emulator for navigation and storage changes, and use a native build for photo-picker changes. An Android bundle check verifies JavaScript packaging. APK installation and native behavior require a separate check.
 
+The [regression suite](README.md#regression-testing) runs application logic and queries against temporary SQLite databases. The native flows install a separate debug-signed package on an Android emulator and exercise the real document picker, share sheet, and Photo Picker with synthetic files.
+
 The [Expo release signing plugin](config/with-release-signing.cjs) requires private signing credentials for release builds. The Windows phone scripts provision a local key, verify the installed and replacement APK certificates, and require a verified backup or explicit opt-out before replacing the old Expo-signed installation. The Android package name stays stable. See the README for the one-time transition.
 
 The local `codebase-map.md` tracks module relationships in more detail. `ARCHITECTURE.md` records decisions that should survive across chats.

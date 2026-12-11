@@ -178,6 +178,7 @@ function Photo({ photo, onRelink, onUnlink, unlinkDisabled }: PhotoActions & { p
         </>
       ) : (
         <Image
+          testID={`progress-photo-${photo.day}`}
           source={{ uri: photo.uri }}
           style={styles.photo}
           contentFit="contain"

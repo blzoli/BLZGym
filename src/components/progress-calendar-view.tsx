@@ -140,6 +140,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
             return (
               <View key={key} style={styles.calendarCell}>
                 <Pressable
+                  testID={`calendar-day-${key}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: key === selectedDay }}
                   accessibilityLabel={[
@@ -211,6 +212,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
       {view !== 'day' && visiblePeriods.map(({ start, end, summary }) => (
         <Panel key={dayKey(start)} flush>
           <Pressable
+            testID={`calendar-${view}-${dayKey(start)}`}
             accessibilityRole="button"
             style={styles.summaryCard}
             onPress={() => { setSessionId(null); setShowPeriodPhotos(false); setOpenGroup({ period: view, key: dayKey(start) }); }}>

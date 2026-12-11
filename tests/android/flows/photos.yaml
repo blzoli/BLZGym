@@ -1,0 +1,83 @@
+# The emulator album contains one dated JPEG and one undated JPEG. Verify a
+# canceled batch, one accepted and one skipped photo, duplicate detection, and
+# the undated image linked manually to yesterday through Body.
+appId: com.zolgym.app.regression
+name: Android Photo Picker links by camera date or selected day and skips duplicates
+---
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 30000
+- tapOn: Settings
+- tapOn: Auto-link progress pictures
+- assertVisible: Albums
+- pressKey: back
+- assertVisible: Auto-link progress pictures
+- assertNotVisible: '.*photos? linked.*'
+- tapOn: Auto-link progress pictures
+- runFlow: shared/open-gallery-album.yaml
+- tapOn:
+    text: 'Photo taken on .*'
+    index: 0
+- tapOn:
+    text: 'Photo taken on .*'
+    index: 1
+- tapOn: 'Add \(2\)'
+- assertVisible: '1 photo linked · 1 missing a valid capture date'
+- tapOn: Auto-link progress pictures
+- runFlow: shared/open-gallery-album.yaml
+- tapOn:
+    text: 'Photo taken on .*'
+    index: 0
+- tapOn: 'Add \(1\)'
+- assertVisible: '0 photos linked · 1 already linked'
+
+# Restart before viewing Calendar to exercise persistent read access.
+- stopApp
+- launchApp:
+    stopApp: false
+- tapOn: Progress
+- tapOn:
+    id: calendar-day-${TODAY}
+- scrollUntilVisible:
+    element:
+      id: progress-photo-${TODAY}
+    direction: DOWN
+- assertNotVisible: The linked photo is unavailable.
+- pressKey: back
+- tapOn: Week
+- tapOn:
+    id: calendar-week-${WEEK_START}
+- tapOn: 'View photos for (this month|both months)'
+- assertVisible:
+    id: progress-photo-${TODAY}
+- tapOn: Close
+- tapOn: Month
+- tapOn:
+    id: calendar-month-${MONTH_START}
+- tapOn: View photos for this month
+- assertVisible:
+    id: progress-photo-${TODAY}
+- tapOn: Close
+
+# Body uses the selected day for a manual photo without camera metadata.
+- tapOn: Body
+- scrollUntilVisible:
+    element: Previous bodyweight day
+    direction: DOWN
+- tapOn: Previous bodyweight day
+- scrollUntilVisible:
+    element: Progress photos
+    direction: DOWN
+- tapOn: Progress photos
+- scrollUntilVisible:
+    element: Add progress photo
+    direction: DOWN
+- tapOn: Add progress photo
+- runFlow: shared/open-gallery-album.yaml
+- tapOn:
+    text: 'Photo taken on .*'
+    index: 1
+- scrollUntilVisible:
+    element:
+      id: progress-photo-${YESTERDAY}
+    direction: DOWN

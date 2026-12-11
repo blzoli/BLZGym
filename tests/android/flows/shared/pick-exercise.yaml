@@ -1,0 +1,8 @@
+# Use a caller-supplied canonical name in the open exercise picker. The next
+# step in the calling flow asserts where the selected exercise was saved.
+appId: com.zolgym.app.regression
+---
+- tapOn: Search exercises
+- inputText: ${EXERCISE}
+- hideKeyboard
+- tapOn: '(?i)^Add ${EXERCISE},.*$'

@@ -1,0 +1,40 @@
+# The runner removed only the undated fixture after the previous flow. The
+# stale link must show an unavailable state and relink to the same calendar day.
+appId: com.zolgym.app.regression
+name: Relinking replaces an unavailable photo and Calendar unlink leaves the gallery file intact
+---
+- tapOn: Body
+- scrollUntilVisible:
+    element: Progress photos
+    direction: DOWN
+- tapOn: Progress photos
+- scrollUntilVisible:
+    element: View progress photos
+    direction: DOWN
+- tapOn: View progress photos
+- scrollUntilVisible:
+    element: Relink photo
+    direction: DOWN
+- assertVisible: The linked photo is unavailable.
+- tapOn: Relink photo
+- runFlow: shared/open-gallery-album.yaml
+- tapOn: 'Photo taken on .*'
+- scrollUntilVisible:
+    element:
+      id: progress-photo-${YESTERDAY}
+    direction: DOWN
+- assertNotVisible: The linked photo is unavailable.
+
+# Unlink today's link. The runner compares the remaining gallery file with the
+# original JPEG byte for byte after the app has removed the SQLite reference.
+- tapOn: Progress
+- tapOn:
+    id: calendar-day-${TODAY}
+- scrollUntilVisible:
+    element: Unlink photo
+    direction: DOWN
+- tapOn: Unlink photo
+- assertVisible: Unlink this photo?
+- tapOn: Unlink
+- assertNotVisible:
+    id: progress-photo-${TODAY}

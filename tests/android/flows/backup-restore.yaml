@@ -1,0 +1,20 @@
+# The runner reads the actual shared file from the test APK, validates its
+# records, and pushes it to Downloads. Restore that export into empty app data.
+appId: com.zolgym.app.regression
+name: A freshly exported Android backup restores through the system document picker
+---
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 30000
+- tapOn: Settings
+- scrollUntilVisible:
+    element: Import backup
+    direction: DOWN
+- tapOn: Import backup
+- runFlow:
+    file: shared/pick-download.yaml
+    env:
+      FILE: ${RESTORE_FILE}
+- assertVisible: Imported 1 workouts, 2 sessions, 1 exercise entries, 2 bodyweight entries, and 1 soreness entries.
+- tapOn: Workouts
+- assertVisible: Start Regression Strength

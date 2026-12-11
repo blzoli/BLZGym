@@ -1,0 +1,105 @@
+# Import a stronger current session, an earlier baseline, an old chart point,
+# a prior-day weight, and saved soreness. Assert their visible values and edits.
+appId: com.zolgym.app.regression
+name: Calendar, session details, statistics, bodyweight, and preferences display persisted values
+---
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 30000
+- runFlow: shared/import-history.yaml
+- tapOn: Progress
+- tapOn:
+    id: calendar-day-${TODAY}
+- assertVisible: Regression Strength
+- tapOn: Better, exercise progress
+- assertVisible: '(?i).*estimated 1RM.*'
+- tapOn: Better, exercise progress
+- tapOn: barbell bench press
+- assertVisible: 'Comment: Today felt strong'
+- scrollUntilVisible:
+    element: '.*81\.25 kg \(recorded .*\)'
+    direction: DOWN
+- scrollUntilVisible:
+    element: '.*Chest · Moderate.*'
+    direction: DOWN
+- pressKey: back
+- tapOn: Week
+- assertVisible:
+    id: calendar-week-${WEEK_START}
+- tapOn: Month
+- assertVisible:
+    id: calendar-month-${MONTH_START}
+- scrollUntilVisible:
+    element: Latest 81.25 kg
+    direction: DOWN
+- assertNotVisible: Latest 92.5 kg
+- tapOn: All dates
+- scrollUntilVisible:
+    element: Select date range
+    direction: UP
+- tapOn: Select date range
+# Restrict the range to the old reading, which is 92.5 kg.
+- tapOn:
+    text: End date
+    point: 96%,50%
+- eraseText: 10
+- inputText: ${OLD_DAY}
+- hideKeyboard
+- tapOn: Apply range
+- assertVisible: Latest 92.5 kg
+- tapOn: '92\.5 kilograms,.*'
+- assertVisible: '92\.5 kg ·.*'
+
+# The oldest chart date does not change the data shown in history or statistics.
+- scrollUntilVisible:
+    element: 'Progress views,.*'
+    direction: UP
+- tapOn: 'Progress views,.*'
+- tapOn: Session history
+- assertVisible: Session history
+- tapOn:
+    text: Regression Strength
+    index: 0
+- tapOn: barbell bench press
+- assertVisible: 'Comment: Today felt strong'
+- pressKey: back
+- tapOn: 'Progress views,.*'
+- tapOn: Statistics
+- tapOn: Find a logged exercise
+- inputText: 'bench'
+- hideKeyboard
+- tapOn: '(?i)^barbell bench press$'
+- assertVisible: Latest logged weight 25 kg
+- assertVisible: Heaviest set · 25 kg
+
+# Change both preferences and restart. The Body input should accept pounds and
+# reject a reading above 600 kg after conversion.
+- tapOn: Settings
+- tapOn: Female
+- tapOn: Pounds
+- stopApp
+- launchApp:
+    stopApp: false
+- tapOn: Body
+- assertVisible: '(?i).*(female.*front|front.*female).*'
+# Saving suggestions should keep the prior chest level and mark the remaining muscles mild.
+- scrollUntilVisible:
+    element: Mark suggestions as mild
+    direction: DOWN
+- tapOn: Mark suggestions as mild
+- assertVisible: '.*Chest \(moderate\).*Triceps \(mild\).*'
+- tapOn: Save soreness
+- scrollUntilVisible:
+    element: Bodyweight in pounds
+    direction: DOWN
+- tapOn: Bodyweight in pounds
+- inputText: '2000'
+- hideKeyboard
+- tapOn: Save bodyweight
+- assertVisible: Enter a bodyweight between 0 and.*
+- tapOn: Bodyweight in pounds
+- eraseText: 4
+- inputText: '180'
+- hideKeyboard
+- tapOn: Save bodyweight
+- assertVisible: 180 lbs logged for this day
