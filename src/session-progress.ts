@@ -3,8 +3,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { readSessions, withDatabaseTransaction, type Session, type SessionExercise, type SessionSet } from '@/database';
 import { formatWeightInput, type WeightUnit } from '@/weight-units';
 
-export function describeSets(sets: SessionSet[], unit: WeightUnit = 'kg') {
-  return sets.map(({ reps, weight }) => weight === null ? `${reps} reps` : `${formatWeightInput(weight, unit)} ${unit} x ${reps}`);
+export function describeSet({ reps, weight }: SessionSet, unit: WeightUnit = 'kg') {
+  return weight === null ? `${reps} reps` : `${formatWeightInput(weight, unit)} ${unit} x ${reps}`;
 }
 
 export function describePreviousSets(sets: SessionSet[], unit: WeightUnit = 'kg') {

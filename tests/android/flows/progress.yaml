@@ -15,6 +15,7 @@ name: Calendar, session details, statistics, bodyweight, and preferences display
 - assertVisible: '(?i).*estimated 1RM.*'
 - tapOn: Better, exercise progress
 - tapOn: barbell bench press
+- assertVisible: Form 4 out of 5, Good
 - assertVisible: 'Comment: Today felt strong'
 - scrollUntilVisible:
     element: '.*81\.25 kg \(recorded .*\)'
@@ -61,6 +62,7 @@ name: Calendar, session details, statistics, bodyweight, and preferences display
     text: Regression Strength
     index: 0
 - tapOn: barbell bench press
+- assertVisible: Form 4 out of 5, Good
 - assertVisible: 'Comment: Today felt strong'
 - pressKey: back
 - tapOn: 'Progress views,.*'

@@ -1,15 +1,16 @@
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button as PaperButton, Text, TouchableRipple } from 'react-native-paper';
 
 import ExerciseBrowser from '@/components/exercise-browser';
+import FormRatingScale from '@/components/form-rating-scale';
 import { useSessionFeedback } from '@/components/session-feedback';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap } from '@/constants/theme';
 import { maxBackupFieldLength } from '@/data-limits';
-import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type FormRating, type SavedExercise, type SessionExercise, type StoredWorkoutExercise, type Workout } from '@/database';
+import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type SavedExercise, type SessionExercise, type StoredWorkoutExercise, type Workout } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
@@ -304,7 +305,7 @@ export default function SessionForm({ workout, template, startedAt, previous, di
                 <Panel key={set.id} inset>
                   <View style={styles.setHeading}>
                     <Label>Set {position + 1}</Label>
-                    <FormRatingPicker value={set.form} onChange={(form) => updateSet(index, set.id, { form })} disabled={busy} />
+                    <FormRatingScale value={set.form} onChange={(form) => updateSet(index, set.id, { form })} disabled={busy} />
                   </View>
                   <View
                     style={[styles.setFields, stackSetFields && styles.stackedSetFields]}
@@ -404,43 +405,6 @@ export default function SessionForm({ workout, template, startedAt, previous, di
   );
 }
 
-const formOptions = [
-  { value: 1, symbol: 'sentiment_very_dissatisfied', emoji: '😣', label: 'Very poor' },
-  { value: 2, symbol: 'sentiment_dissatisfied', emoji: '🙁', label: 'Poor' },
-  { value: 3, symbol: 'sentiment_neutral', emoji: '😐', label: 'Okay' },
-  { value: 4, symbol: 'sentiment_satisfied', emoji: '🙂', label: 'Good' },
-  { value: 5, symbol: 'sentiment_very_satisfied', emoji: '😄', label: 'Excellent' },
-] as const;
-
-function FormRatingPicker({ value, onChange, disabled }: {
-  value?: FormRating | null;
-  onChange: (value: FormRating | null) => void;
-  disabled: boolean;
-}) {
-  const selected = value ?? 3;
-  return (
-    <View accessibilityRole="radiogroup" style={styles.formPicker}>
-      <Text variant="labelMedium">Form:</Text>
-      {formOptions.map((option) => (
-        <Pressable
-          key={option.value}
-          accessibilityRole="radio"
-          accessibilityLabel={`Form ${option.value} out of 5, ${option.label}`}
-          accessibilityState={{ checked: selected === option.value, disabled }}
-          disabled={disabled}
-          onPress={() => {
-            if (selected !== option.value) onChange(option.value === 3 ? null : option.value);
-          }}
-          style={[styles.formOption, selected === option.value && styles.ratingSelected]}>
-          {Platform.OS === 'android' ? (
-            <SymbolView name={{ android: option.symbol }} tintColor={colors.text} size={19} />
-          ) : <Text>{option.emoji}</Text>}
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 function resolveSetWeights(sets: DraftSet[]) {
   // A null draft weight inherits the previous set. An empty string is an explicit blank.
   let previous: Pick<DraftSet, 'weight' | 'weightInput'> = { weight: '' };
@@ -509,8 +473,6 @@ function PreviousResult({ title, previous, disabled, currentSets, onCopy, unit }
 
 const styles = StyleSheet.create({
   setHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  formPicker: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  formOption: { width: 30, height: 40, borderWidth: 1, borderColor: 'transparent', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   ratingScale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 252 },
   ratingScore: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   ratingSelected: { backgroundColor: colors.backgroundSelected, borderColor: colors.text, borderWidth: 1 },

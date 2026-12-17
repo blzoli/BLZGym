@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
+import FormRatingScale from '@/components/form-rating-scale';
 import { DropdownChevron, ExerciseLabel, Label, Panel } from '@/components/workout-ui';
 import { appColors, listGap } from '@/constants/theme';
 import { dayKey, describeRecordedWeight } from '@/progress-calendar';
 import type { SessionExercise } from '@/database';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { formatWeightNumber, type WeightUnit } from '@/weight-units';
-import { describeSets } from '@/session-progress';
+import { describeSet } from '@/session-progress';
 import { ratingColor, trendMarkers, type SessionRecord, type SessionTrend } from '@/workout-progress';
 
 export function TrendMarker({ trend, showLabel = false }: { trend: SessionTrend; showLabel?: boolean }) {
@@ -88,8 +89,11 @@ function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: 
       {expanded && (
         <>
           {exercise.sets.length === 0 && <Label>No sets logged</Label>}
-          {describeSets(exercise.sets, unit).map((set, index) => (
-            <Label key={index}>{set}</Label>
+          {exercise.sets.map((set, index) => (
+            <View key={index} style={styles.setRow}>
+              <Label>{describeSet(set, unit)}</Label>
+              <FormRatingScale value={set.form} />
+            </View>
           ))}
           {exercise.comment !== '' && <Label>Comment: {exercise.comment}</Label>}
         </>
@@ -101,6 +105,7 @@ function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: 
 const styles = StyleSheet.create({
   exerciseHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44 },
   exerciseName: { flexShrink: 1 },
+  setRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 2 },
   details: { gap: listGap },
   progressToggle: { alignSelf: 'flex-start', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 4 },
   progressHeading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
