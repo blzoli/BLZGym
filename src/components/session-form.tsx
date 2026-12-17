@@ -261,21 +261,25 @@ export default function SessionForm({ workout, template, startedAt, previous, di
         const name = nicknames.get(exercise.name.toLowerCase()) || exercise.name;
         const menuOpen = exerciseMenu === index;
         return (
-          <Panel key={`${index}:${exercise.name}`} style={styles.exerciseCard}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Options for ${name}`}
-              accessibilityState={{ expanded: menuOpen, disabled: busy }}
-              disabled={busy}
-              onPress={() => setExerciseMenu(menuOpen ? null : index)}
-              style={styles.exerciseHeading}>
-              <View style={styles.exerciseName}>
-                {name === exercise.name
-                  ? <ExerciseLabel name={name} heading variant="titleMedium" />
-                  : <Label heading variant="titleLarge">{name}</Label>}
-              </View>
-              <DropdownChevron expanded={menuOpen} />
-            </Pressable>
+          <Panel key={`${index}:${exercise.name}`} style={styles.exerciseCard} smallPadding>
+            <View style={styles.exerciseHeadingClip}>
+              <TouchableRipple
+                accessibilityRole="button"
+                accessibilityLabel={`Options for ${name}`}
+                accessibilityState={{ expanded: menuOpen, disabled: busy }}
+                disabled={busy}
+                onPress={() => setExerciseMenu(menuOpen ? null : index)}
+                style={styles.exerciseHeading}>
+                <>
+                  <View style={styles.exerciseName}>
+                    {name === exercise.name
+                      ? <ExerciseLabel name={name} heading variant="titleMedium" />
+                      : <Label heading variant="titleLarge">{name}</Label>}
+                  </View>
+                  <DropdownChevron expanded={menuOpen} />
+                </>
+              </TouchableRipple>
+            </View>
             
             {exercise.recommendedSets && <Label>Recommended sets · {exercise.recommendedSets}</Label>}
             {exercise.recommendedReps && <Label>Recommended reps · {exercise.recommendedReps}</Label>}
@@ -490,9 +494,11 @@ const styles = StyleSheet.create({
   forkedFrom: { color: colors.textSecondary, marginHorizontal: panelPaddingHorizontal - screenPadding },
   exerciseCard: { padding: panelGap },
   setHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  ratingScale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 252 },
+  ratingScale: { alignSelf: 'center', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 252 },
   ratingScore: { width: 44, height: 44, borderRadius: subComponentBorderRadius, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   ratingSelected: { backgroundColor: colors.backgroundSelected, borderColor: colors.text, borderWidth: 1 },
+  // Clip Android's native ripple drawable at the parent view.
+  exerciseHeadingClip: { borderRadius: subComponentBorderRadius, overflow: 'hidden' },
   exerciseHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44, paddingHorizontal: panelPaddingHorizontal - screenPadding },
   exerciseName: { flexShrink: 1 },
   setFields: { flexDirection: 'row', alignItems: 'center', gap: setFieldGap },

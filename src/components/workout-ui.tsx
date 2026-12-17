@@ -151,16 +151,17 @@ export function Field({ style, joined, ...props }: ComponentProps<typeof TextInp
   );
 }
 
-export function Panel({ children, borderColor, inset, flush, style }: PropsWithChildren<{
+export function Panel({ children, borderColor, inset, smallPadding, flush, style }: PropsWithChildren<{ 
   borderColor?: string;
   inset?: boolean;
+  smallPadding?: boolean;
   flush?: boolean;
   style?: StyleProp<ViewStyle>;
 }>) {
   return (
     <Surface elevation={0} style={[
       styles.panel,
-      flush ? styles.flushPanel : inset ? styles.insetPanel : styles.standardPanel,
+      flush ? styles.flushPanel : smallPadding ? styles.smallPanel : inset ? styles.insetPanel : styles.standardPanel,
       { backgroundColor: inset ? colors.background : colors.backgroundElement, borderColor: borderColor ?? colors.backgroundSelected },
       style,
     ]}>
@@ -200,6 +201,7 @@ const styles = StyleSheet.create({
   joinedField: { borderRadius: 0 },
   panel: { gap: panelGap, borderRadius: 24, borderWidth: 1 },
   standardPanel: { paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical },
+  smallPanel: { paddingHorizontal: panelPaddingHorizontal*0.8, paddingVertical: panelPaddingVertical*0.8 },
   insetPanel: { paddingHorizontal: insetPanelPaddingHorizontal, paddingVertical: insetPanelPaddingVertical },
   flushPanel: { overflow: 'hidden' },
   button: { minHeight: 46 },

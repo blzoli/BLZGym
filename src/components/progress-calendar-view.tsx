@@ -6,7 +6,8 @@ import { labelForSlug } from 'react-native-body-parts-anatomy';
 
 import BodyweightChart from '@/components/bodyweight-chart';
 import { ProgressPhotoList } from '@/components/progress-photos';
-import SessionDetails, { TrendMarker } from '@/components/session-details';
+import { TrendMarker } from '@/components/session-details';
+import SessionList from '@/components/session-list';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
 import { appColors as colors, listGap, panelGap, panelPaddingHorizontal, panelPaddingVertical, workoutAccent } from '@/constants/theme';
@@ -52,7 +53,7 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   const pageStart = page * periodsPerPage;
   const pageEnd = Math.min(pageStart + periodsPerPage, periods.length);
   const visiblePeriods = periods.slice(pageStart, pageEnd);
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [expandedSessionId, setExpandedSessionId] = useState<number | 'auto' | null>('auto');
   const [showPeriodPhotos, setShowPeriodPhotos] = useState(false);
   const [openGroup, setOpenGroup] = useState<{ period: CalendarView; key: string } | null>(null);
   const [unlinking, setUnlinking] = useState(false);
@@ -65,16 +66,23 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
   const openSessions = (openGroup?.period === 'day' ? sessionsByDay.get(openGroup.key) : openPeriod?.sessions) ?? emptySessions;
   const firstMonth = openPeriod && dayKey(openPeriod.start).slice(0, 7);
   const lastMonth = openPeriod && dayKey(openPeriod.end).slice(0, 7);
-  const selectedSession = openSessions.length === 1 ? openSessions[0] : openSessions.find((session) => session.id === sessionId);
+  const expandedSession = expandedSessionId === 'auto' && openSessions.length === 1
+    ? openSessions[0]
+    : openSessions.find((session) => session.id === expandedSessionId);
   const detailDay = openGroup?.period === 'day' ? openGroup.key
-    : selectedSession ? dayKey(new Date(selectedSession.startedAt)) : null;
+    : expandedSession ? dayKey(new Date(expandedSession.startedAt)) : null;
   const today = dayKey(new Date());
+
+  function showGroup(period: CalendarView, key: string) {
+    setExpandedSessionId('auto');
+    setShowPeriodPhotos(false);
+    setOpenGroup({ period, key });
+  }
 
   function selectDay(day: Date, showDetails = false) {
     onDateChange(day);
-    setSessionId(null);
-    setShowPeriodPhotos(false);
-    setOpenGroup(showDetails ? { period: 'day', key: dayKey(day) } : null);
+    if (showDetails) showGroup('day', dayKey(day));
+    else setOpenGroup(null);
   }
 
   function changePage(direction: number) {
@@ -215,8 +223,8 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
             testID={`calendar-${view}-${dayKey(start)}`}
             accessibilityRole="button"
             style={styles.summaryCard}
-            onPress={() => { setSessionId(null); setShowPeriodPhotos(false); setOpenGroup({ period: view, key: dayKey(start) }); }}>
-            <Label heading>{view === 'month' ? monthLabel(start) : weekLabel(start, end)}</Label>
+            onPress={() => showGroup(view, dayKey(start))}>
+            <Label heading>{periodLabel(view, start, end)}</Label>
             <Label>{summary.count} {summary.count === 1 ? 'workout' : 'workouts'}</Label>
             <Text style={{ color: ratingColor(summary.rating) ?? colors.textSecondary }}>
               {summary.rating === null ? 'No satisfaction ratings' : `Average satisfaction ${formatRating(summary.rating)}/10`}
@@ -239,38 +247,19 @@ export default function ProgressCalendar({ date, onDateChange, view, onViewChang
       {openGroup && (
         <Modal animationType="slide" onRequestClose={() => {
           if (showPeriodPhotos) setShowPeriodPhotos(false);
-          else if (openSessions.length > 1 && selectedSession) setSessionId(null);
+          else if (openSessions.length > 1 && expandedSession) setExpandedSessionId(null);
           else setOpenGroup(null);
         }}>
           <Screen
-            title={selectedSession?.name ?? (openSessions.length ? 'Select workout' : openPeriod ? 'Period details' : 'Day details')}
+            title={openGroup.period === 'day' ? date.toLocaleDateString(undefined, { dateStyle: 'medium' })
+              : openPeriod ? periodLabel(openGroup.period, openPeriod.start, openPeriod.end) : 'Period details'}
             headerAction={<Button mode="text" title="Close" onPress={() => setOpenGroup(null)} />}>
-            {openSessions.length > 1 && selectedSession && (
-              <Button mode="text" title="Back to workouts" onPress={() => setSessionId(null)} />
-            )}
-            {openGroup.period === 'day' && !selectedSession && (
-              <Label>{date.toLocaleDateString(undefined, { dateStyle: 'full' })}</Label>
-            )}
-            {selectedSession ? (
-              <Panel>
-                <Label>{new Date(selectedSession.startedAt).toLocaleString()}</Label>
-                <SessionDetails session={selectedSession} showBodyweight={false} />
-              </Panel>
-            ) : openSessions.map((session) => (
-              <Pressable
-                accessibilityRole="button"
-                key={session.id}
-                style={styles.sessionChoice}
-                onPress={() => setSessionId(session.id)}>
-                <View style={styles.sessionName}>
-                  <Label>{session.name}</Label>
-                  <Label>{openGroup.period === 'day'
-                    ? new Date(session.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-                    : new Date(session.startedAt).toLocaleString()}</Label>
-                </View>
-                {session.trend && <TrendMarker trend={session.trend} />}
-              </Pressable>
-            ))}
+            <SessionList
+              sessions={openSessions}
+              expandedId={expandedSession?.id ?? null}
+              onExpandedIdChange={setExpandedSessionId}
+              showBodyweight={false}
+            />
             {detailDay && snapshot && <DayMeasurements key={detailDay} day={detailDay} snapshot={snapshot} />}
             {openGroup.period === 'day' && photoDays.has(openGroup.key) && (
               <Panel>
@@ -359,6 +348,10 @@ function monthLabel(date: Date) {
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
+function periodLabel(period: SummaryPeriod, start: Date, end: Date) {
+  return period === 'month' ? monthLabel(start) : weekLabel(start, end);
+}
+
 function weekLabel(first: Date, last: Date) {
   const crossesYear = first.getFullYear() !== last.getFullYear();
   const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: crossesYear ? 'numeric' : undefined };
@@ -381,6 +374,4 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
   summaryCard: { gap: panelGap, paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical },
   summaryTrends: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
-  sessionChoice: { flexDirection: 'row', alignItems: 'center', gap: listGap, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.background },
-  sessionName: { flex: 1 },
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
 import FormRatingScale from '@/components/form-rating-scale';
@@ -76,20 +76,18 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
 
 function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
   const [expanded, setExpanded] = useState(false);
-  const [pressed, setPressed] = useState(false);
   return (
-    <Panel inset flush style={pressed ? styles.exercisePressed : undefined}>
-      <Pressable
+    <Panel inset flush>
+      <TouchableRipple
         accessibilityRole="button"
         accessibilityLabel={exercise.name}
         accessibilityState={{ expanded }}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
-        onPress={() => setExpanded((open) => !open)}
-        style={styles.exerciseHeading}>
-        <View style={styles.headingLabel}><ExerciseLabel name={exercise.name} /></View>
-        <DropdownChevron expanded={expanded} />
-      </Pressable>
+        onPress={() => setExpanded((open) => !open)}>
+        <View style={styles.exerciseHeading}>
+          <View style={styles.headingLabel}><ExerciseLabel name={exercise.name} /></View>
+          <DropdownChevron expanded={expanded} />
+        </View>
+      </TouchableRipple>
       {expanded && (
         <View style={styles.exerciseContent}>
           {exercise.sets.length === 0 && <Label>No sets logged</Label>}
@@ -117,7 +115,6 @@ const styles = StyleSheet.create({
     paddingVertical: insetPanelPaddingVertical,
   },
   headingLabel: { flexShrink: 1 },
-  exercisePressed: { backgroundColor: appColors.backgroundPressed },
   exerciseContent: { gap: panelGap, paddingHorizontal: insetPanelPaddingHorizontal, paddingBottom: insetPanelPaddingVertical },
   setRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 2 },
   details: { gap: panelGap },
