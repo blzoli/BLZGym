@@ -9,7 +9,7 @@ import { ProgressPhotoList } from '@/components/progress-photos';
 import SessionDetails, { TrendMarker } from '@/components/session-details';
 import SorenessDiagram, { SorenessSuggestionLegend } from '@/components/soreness-diagram';
 import { Button, Label, Panel, Screen } from '@/components/workout-ui';
-import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { appColors as colors, listGap, panelGap, panelPaddingHorizontal, panelPaddingVertical, workoutAccent } from '@/constants/theme';
 import { getBodyWeights, getProgressPhotos, getSessions, unlinkProgressPhoto, type ProgressPhoto } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { emptySuggestions, loadSorenessData, sorenessLevels, suggestSoreMuscles } from '@/muscle-soreness';
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
   selectedDay: { borderColor: workoutAccent },
   trends: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
-  summaryCard: { gap: 8, padding: 20 },
+  summaryCard: { gap: panelGap, paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical },
   summaryTrends: { flexDirection: 'row', flexWrap: 'wrap', gap: listGap },
   sessionChoice: { flexDirection: 'row', alignItems: 'center', gap: listGap, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.background },
   sessionName: { flex: 1 },

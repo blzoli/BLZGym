@@ -7,7 +7,7 @@ import { DropdownChevron, ExerciseLabel, Field, Label, Panel } from '@/component
 import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
 import { useAndroidBack } from '@/hooks/use-android-back';
-import { appColors as colors, listGap } from '@/constants/theme';
+import { appColors as colors, cardGap, panelGap, panelPaddingHorizontal, panelPaddingVertical } from '@/constants/theme';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
 import { describeWeight, formatWeightNumber } from '@/weight-units';
 import { getExerciseProgress, type ExerciseProgress } from '@/session-progress';
@@ -123,10 +123,13 @@ function formatNumber(value: number) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: listGap },
+  list: { gap: cardGap },
   touchable: { borderRadius: 24 },
-  row: { minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 18 },
+  row: {
+    minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: panelGap,
+    paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical,
+  },
   summary: { flexShrink: 1, gap: 4 },
   rowSummary: { flex: 1 },
-  details: { gap: listGap, paddingHorizontal: 20, paddingBottom: 20 },
+  details: { gap: panelGap, paddingHorizontal: panelPaddingHorizontal, paddingBottom: panelPaddingVertical },
 });

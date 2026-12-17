@@ -7,7 +7,7 @@ import SessionDetails, { TrendMarker } from '@/components/session-details';
 import { DropdownChevron, Label, Panel } from '@/components/workout-ui';
 import { getSessions } from '@/database';
 import { useCachedList } from '@/hooks/use-cached-list';
-import { appColors as colors } from '@/constants/theme';
+import { appColors as colors, panelGap, panelPaddingHorizontal, panelPaddingVertical } from '@/constants/theme';
 import { getSessionRecords, type SessionRecord } from '@/workout-progress';
 
 const historyPreviews = new WeakMap<SQLiteDatabase, SessionRecord[]>();
@@ -56,7 +56,10 @@ export default function SessionHistory() {
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
+  row: {
+    minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: panelGap,
+    paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical,
+  },
   summary: { flex: 1, gap: 4 },
-  details: { paddingHorizontal: 20, paddingBottom: 20 },
+  details: { paddingHorizontal: panelPaddingHorizontal, paddingBottom: panelPaddingVertical },
 });

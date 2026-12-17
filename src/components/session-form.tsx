@@ -8,7 +8,7 @@ import ExerciseBrowser from '@/components/exercise-browser';
 import FormRatingScale from '@/components/form-rating-scale';
 import { useSessionFeedback } from '@/components/session-feedback';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, Screen } from '@/components/workout-ui';
-import { appColors as colors, listGap } from '@/constants/theme';
+import { appColors as colors, insetPanelPaddingHorizontal, listGap, panelGap, panelPaddingHorizontal, screenPadding, subComponentBorderRadius } from '@/constants/theme';
 import { maxBackupFieldLength } from '@/data-limits';
 import { getSavedExercises, saveDiscardedSession, saveSession, type DiscardedSession, type DraftExerciseInput, type SavedExercise, type SessionExercise, type StoredWorkoutExercise, type Workout } from '@/database';
 import { useAndroidBack } from '@/hooks/use-android-back';
@@ -255,13 +255,13 @@ export default function SessionForm({ workout, template, startedAt, previous, di
   return (
     <Screen title={workout.name}>
       {workout.forkedFromName && (
-        <Text variant="bodySmall" style={{ color: colors.textSecondary }}>Forked from {workout.forkedFromName}</Text>
+        <Text variant="bodySmall" style={styles.forkedFrom}>Forked from {workout.forkedFromName}</Text>
       )}
       {exercises.map((exercise, index) => {
         const name = nicknames.get(exercise.name.toLowerCase()) || exercise.name;
         const menuOpen = exerciseMenu === index;
         return (
-          <Panel key={`${index}:${exercise.name}`}>
+          <Panel key={`${index}:${exercise.name}`} style={styles.exerciseCard}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Options for ${name}`}
@@ -270,41 +270,46 @@ export default function SessionForm({ workout, template, startedAt, previous, di
               onPress={() => setExerciseMenu(menuOpen ? null : index)}
               style={styles.exerciseHeading}>
               <View style={styles.exerciseName}>
-                {name === exercise.name ? <ExerciseLabel name={name} heading /> : <Label heading>{name}</Label>}
+                {name === exercise.name
+                  ? <ExerciseLabel name={name} heading variant="titleMedium" />
+                  : <Label heading variant="titleLarge">{name}</Label>}
               </View>
               <DropdownChevron expanded={menuOpen} />
             </Pressable>
-            {menuOpen && <Button mode="text" title="Replace" disabled={busy} onPress={() => {
-              setExerciseMenu(null);
-              setPicker({ replaceIndex: index });
-            }} />}
+            
             {exercise.recommendedSets && <Label>Recommended sets · {exercise.recommendedSets}</Label>}
             {exercise.recommendedReps && <Label>Recommended reps · {exercise.recommendedReps}</Label>}
             {exercise.setupInstructions && <Label>Machine setup{'\n'}{exercise.setupInstructions}</Label>}
-            <PreviousResult
-              title="Last session (this workout)"
-              previous={exercise.sameWorkout}
-              disabled={busy}
-              currentSets={exercise.sets}
-              unit={unit}
-              onCopy={(previous) => copyWeights(index, previous)}
-            />
-            {exercise.latest && exercise.latest !== exercise.sameWorkout && (
+            {menuOpen && (
+              <>
               <PreviousResult
-                title="Last session (any workout)"
-                previous={exercise.latest}
+                title="Last session (this workout)"
+                previous={exercise.sameWorkout}
                 disabled={busy}
                 currentSets={exercise.sets}
                 unit={unit}
                 onCopy={(previous) => copyWeights(index, previous)}
               />
+              {exercise.latest && exercise.latest !== exercise.sameWorkout && (
+                <PreviousResult
+                  title="Last session (any workout)"
+                  previous={exercise.latest}
+                  disabled={busy}
+                  currentSets={exercise.sets}
+                  unit={unit}
+                  onCopy={(previous) => copyWeights(index, previous)}
+                />
+              )}
+              </>
             )}
             {resolveSetWeights(exercise.sets).map((set, position) => {
               const weightText = displaySetWeight(set, unit);
               return (
-                <Panel key={set.id} inset>
+                <Panel style= {styles.setPanel} key={set.id} inset>
                   <View style={styles.setHeading}>
-                    <Label>Set {position + 1}</Label>
+                    <View style={styles.setHeadingLabel}>
+                      <Label>Set {position + 1}</Label>
+                    </View>
                     <FormRatingScale value={set.form} onChange={(form) => updateSet(index, set.id, { form })} disabled={busy} />
                   </View>
                   <View
@@ -350,10 +355,11 @@ export default function SessionForm({ workout, template, startedAt, previous, di
                 </Panel>
               );
             })}
-            <Button title="Add set" disabled={busy} onPress={() => {
+            <Button style={styles.addSetButton} title="Add set" disabled={busy} onPress={() => {
               const id = nextSetId.current++;
               updateExercise(index, (item) => ({ ...item, sets: [...item.sets, { id, reps: '', weight: null }] }));
             }} />
+            {menuOpen && (
             <Field
               accessibilityLabel={`${name} comment`}
               maxLength={maxBackupFieldLength}
@@ -363,7 +369,11 @@ export default function SessionForm({ workout, template, startedAt, previous, di
               editable={!busy}
               multiline
               onChangeText={(comment) => updateExercise(index, (item) => ({ ...item, comment }))}
-            />
+            /> )}
+            {menuOpen && <Button mode="text" title="Replace exercise" disabled={busy} onPress={() => {
+              setExerciseMenu(null);
+              setPicker({ replaceIndex: index });
+            }} />}
           </Panel>
         );
       })}
@@ -447,7 +457,7 @@ function PreviousResult({ title, previous, disabled, currentSets, onCopy, unit }
     .map((weight) => formatWeightInput(weight, unit));
   const copyLabel = `Copy weight: ${displayedWeights.join(' / ')} ${unit}`;
   return (
-    <View style={[styles.copyRow, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+    <View style={styles.copyRow}>
       <View style={styles.copySummary}>
         <Text variant="labelMedium">{title}</Text>
         <Text variant="bodySmall" style={{ color: colors.textSecondary }}>
@@ -461,6 +471,8 @@ function PreviousResult({ title, previous, disabled, currentSets, onCopy, unit }
         <PaperButton
           compact
           mode="text"
+          contentStyle={styles.copyButtonContent}
+          labelStyle={styles.copyButtonLabel}
           accessibilityLabel={`${copyLabel} from ${title.toLowerCase()}`}
           disabled={disabled}
           onPress={() => onCopy(previous)}>
@@ -472,11 +484,16 @@ function PreviousResult({ title, previous, disabled, currentSets, onCopy, unit }
 }
 
 const styles = StyleSheet.create({
+  addSetButton: { borderRadius: subComponentBorderRadius },
+  setPanel: { borderRadius: subComponentBorderRadius, paddingHorizontal: panelGap },
+  setHeadingLabel: { flex: 1, alignItems: 'flex-start', marginLeft: panelGap },
+  forkedFrom: { color: colors.textSecondary, marginHorizontal: panelPaddingHorizontal - screenPadding },
+  exerciseCard: { padding: panelGap },
   setHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   ratingScale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: 252 },
-  ratingScore: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  ratingScore: { width: 44, height: 44, borderRadius: subComponentBorderRadius, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   ratingSelected: { backgroundColor: colors.backgroundSelected, borderColor: colors.text, borderWidth: 1 },
-  exerciseHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  exerciseHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44, paddingHorizontal: panelPaddingHorizontal - screenPadding },
   exerciseName: { flexShrink: 1 },
   setFields: { flexDirection: 'row', alignItems: 'center', gap: setFieldGap },
   stackedSetFields: { flexDirection: 'column', alignItems: 'stretch' },
@@ -487,7 +504,18 @@ const styles = StyleSheet.create({
   repsContent: { paddingHorizontal: 10 },
   centeredHint: { textAlign: 'center' },
   commentPlaceholder: { textAlign: 'center', textAlignVertical: 'center' },
-  removeSet: { width: removeSetWidth, height: removeSetWidth, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  copyRow: { alignItems: 'flex-start', gap: 4, borderRadius: 14, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
+  removeSet: { width: removeSetWidth, height: removeSetWidth, borderRadius: subComponentBorderRadius, alignItems: 'center', justifyContent: 'center' },
+  copyRow: {
+    alignItems: 'flex-start',
+    gap: 2,
+    borderRadius: subComponentBorderRadius,
+    borderWidth: 1,
+    backgroundColor: colors.background,
+    borderColor: colors.backgroundSelected,
+    paddingHorizontal: insetPanelPaddingHorizontal,
+    paddingVertical: 4,
+  },
   copySummary: { gap: 2 },
+  copyButtonContent: { minHeight: 40 },
+  copyButtonLabel: { marginHorizontal: 4, marginVertical: 6 },
 });

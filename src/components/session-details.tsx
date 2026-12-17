@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 
 import FormRatingScale from '@/components/form-rating-scale';
 import { DropdownChevron, ExerciseLabel, Label, Panel } from '@/components/workout-ui';
-import { appColors, listGap } from '@/constants/theme';
+import { appColors, insetPanelPaddingHorizontal, insetPanelPaddingVertical, panelGap } from '@/constants/theme';
 import { dayKey, describeRecordedWeight } from '@/progress-calendar';
 import type { SessionExercise } from '@/database';
 import { useWeightUnit } from '@/hooks/use-weight-unit';
@@ -35,8 +35,10 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((open) => !open)}
         style={styles.progressToggle}>
-        <View style={styles.progressHeading}>
-          {session.trend ? <TrendMarker trend={session.trend} showLabel /> : <Label>No earlier comparable session</Label>}
+        <View style={styles.progressToggleHeading}>
+          <View style={styles.headingLabel}>
+            {session.trend ? <TrendMarker trend={session.trend} showLabel /> : <Label>No earlier comparable session</Label>}
+          </View>
           <DropdownChevron expanded={expanded} />
         </View>
       </TouchableRipple>
@@ -74,20 +76,22 @@ export default function SessionDetails({ session, showBodyweight = true }: { ses
 
 function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
   const [expanded, setExpanded] = useState(false);
+  const [pressed, setPressed] = useState(false);
   return (
-    <Panel inset>
-      <TouchableRipple
+    <Panel inset flush style={pressed ? styles.exercisePressed : undefined}>
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel={exercise.name}
         accessibilityState={{ expanded }}
-        onPress={() => setExpanded((open) => !open)}>
-        <View style={styles.exerciseHeading}>
-          <View style={styles.exerciseName}><ExerciseLabel name={exercise.name} /></View>
-          <DropdownChevron expanded={expanded} />
-        </View>
-      </TouchableRipple>
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        onPress={() => setExpanded((open) => !open)}
+        style={styles.exerciseHeading}>
+        <View style={styles.headingLabel}><ExerciseLabel name={exercise.name} /></View>
+        <DropdownChevron expanded={expanded} />
+      </Pressable>
       {expanded && (
-        <>
+        <View style={styles.exerciseContent}>
           {exercise.sets.length === 0 && <Label>No sets logged</Label>}
           {exercise.sets.map((set, index) => (
             <View key={index} style={styles.setRow}>
@@ -96,18 +100,29 @@ function ExerciseDetails({ exercise, unit }: { exercise: SessionExercise; unit: 
             </View>
           ))}
           {exercise.comment !== '' && <Label>Comment: {exercise.comment}</Label>}
-        </>
+        </View>
       )}
     </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  exerciseHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44 },
-  exerciseName: { flexShrink: 1 },
+  exerciseHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: panelGap,
+    minHeight: 44,
+    paddingHorizontal: insetPanelPaddingHorizontal,
+    paddingVertical: insetPanelPaddingVertical,
+  },
+  headingLabel: { flexShrink: 1 },
+  exercisePressed: { backgroundColor: appColors.backgroundPressed },
+  exerciseContent: { gap: panelGap, paddingHorizontal: insetPanelPaddingHorizontal, paddingBottom: insetPanelPaddingVertical },
   setRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 2 },
-  details: { gap: listGap },
-  progressToggle: { alignSelf: 'flex-start', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 4 },
+  details: { gap: panelGap },
+  progressToggle: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 4 },
+  progressToggleHeading: { flexDirection: 'row', alignItems: 'center', gap: panelGap },
   progressHeading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   comparison: { gap: 4 },
   muted: { color: appColors.textSecondary },

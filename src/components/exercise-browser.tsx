@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import CustomExerciseForm from '@/components/custom-exercise-form';
 import ExerciseMuscleDiagram from '@/components/exercise-muscle-diagram';
 import { Button, DropdownChevron, ExerciseLabel, Field, Label, Panel, ScreenHeading } from '@/components/workout-ui';
-import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { appColors as colors, cardGap, listGap, panelGap, panelPaddingHorizontal, panelPaddingVertical, screenPadding, workoutAccent } from '@/constants/theme';
 import { getSavedExercises, type SavedExercise } from '@/database';
 import { getExerciseCatalog, getMuscleGroups, isBundledExercise, searchExercises, type ExerciseEntry, type ExerciseSearchMode } from '@/exercise-catalog';
 import { useCachedList } from '@/hooks/use-cached-list';
@@ -104,26 +104,28 @@ export default function ExerciseBrowser({ onSelect, onClose, title = 'Add exerci
       edges={choosing ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.container}>
-        <View style={[styles.header, !choosing && styles.catalogHeader]}>
-          {choosing ? (
-            <View style={styles.titleRow}>
-              <Label heading>{title}</Label>
-              <Button mode="text" title="Close" onPress={onClose} />
-            </View>
-          ) : (
-            <ScreenHeading title="Exercises" action={
+        <View style={styles.header}>
+          <View style={styles.headingInset}>
+            {choosing ? (
               <View style={styles.titleRow}>
-                <Button mode="text" title="Back" onPress={onClose} />
-                <TouchableRipple
-                  accessibilityRole="button"
-                  accessibilityLabel="Create custom exercise"
-                  onPress={() => setCreation({ initialExercise: { name: query } })}
-                  style={styles.addButton}>
-                  <Text style={[styles.addIcon, { color: workoutAccent }]}>+</Text>
-                </TouchableRipple>
+                <Label heading>{title}</Label>
+                <Button mode="text" title="Close" onPress={onClose} />
               </View>
-            } />
-          )}
+            ) : (
+              <ScreenHeading title="Exercises" action={
+                <View style={styles.titleRow}>
+                  <Button mode="text" title="Back" onPress={onClose} />
+                  <TouchableRipple
+                    accessibilityRole="button"
+                    accessibilityLabel="Create custom exercise"
+                    onPress={() => setCreation({ initialExercise: { name: query } })}
+                    style={styles.addButton}>
+                    <Text style={[styles.addIcon, { color: workoutAccent }]}>+</Text>
+                  </TouchableRipple>
+                </View>
+              } />
+            )}
+          </View>
           <View style={[styles.searchBar, {
             backgroundColor: colors.backgroundElement,
             borderColor: searchFocused || showSearchModes ? workoutAccent : colors.backgroundSelected,
@@ -264,10 +266,10 @@ const ExerciseRow = memo(function ExerciseRow({ item, expanded, choosing, onPres
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  container: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 640, paddingHorizontal: 20 },
-  header: { gap: listGap, paddingTop: 12, paddingBottom: listGap },
+  container: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 640, paddingHorizontal: screenPadding },
+  header: { gap: listGap, paddingTop: screenPadding, paddingBottom: panelGap },
+  headingInset: { paddingHorizontal: panelPaddingHorizontal - screenPadding },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  catalogHeader: { paddingTop: 20 },
   addButton: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
   addIcon: { fontSize: 28 },
   searchBar: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
@@ -280,9 +282,9 @@ const styles = StyleSheet.create({
   filterCheck: { width: 22, height: 22, borderRadius: 5, borderWidth: 1, borderColor: workoutAccent, alignItems: 'center', justifyContent: 'center' },
   filterChecked: { backgroundColor: workoutAccent },
   filterTick: { color: '#123421', fontWeight: '700' },
-  listContent: { paddingBottom: 16 },
-  separator: { height: listGap },
-  row: { minHeight: 84, justifyContent: 'center', borderRadius: 24 },
-  rowContent: { gap: 6, paddingVertical: 16, paddingHorizontal: 20 },
-  details: { gap: listGap, paddingBottom: 20, paddingHorizontal: 20 },
+  listContent: { paddingBottom: screenPadding },
+  separator: { height: cardGap },
+  row: { minHeight: 64, justifyContent: 'center', borderRadius: 24 },
+  rowContent: { gap: panelGap, paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical },
+  details: { gap: panelGap, paddingBottom: panelPaddingVertical, paddingHorizontal: panelPaddingHorizontal },
 });

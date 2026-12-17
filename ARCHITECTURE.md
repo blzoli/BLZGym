@@ -7,7 +7,7 @@ BLZGym is a local-first gym log built with Expo, Expo Router, React Native, and 
 - [The root layout](src/app/_layout.tsx) installs the dark navigation and React Native Paper themes, initializes SQLite, and shows the branded loading screen until the tabs can query the database. Expo Go also uses an in-app splash preview.
 - [The tab bar](src/components/app-tabs.tsx) exposes Workouts, Manage, Body, Progress, and Settings. Detail screens generally live inside their owning tab so the bottom navigation stays available. Body owns its date selection. Progress opens on Calendar and switches between Calendar, Session history, and Statistics from its header.
 - [The Android Back hook](src/hooks/use-android-back.ts) handles Back only while the owning screen is focused. Nested views close in place, and the Workouts root consumes Back to keep the app open.
-- [Shared UI](src/components/workout-ui.tsx) and [theme tokens](src/constants/theme.ts) define the rounded dark panels, fields, buttons, and spacing. Reuse these when adding screens.
+- Standard cards use 10 dp at screen edges and between cards, with 16 dp of horizontal padding and 10 dp of vertical padding inside. Nested cards use 12 dp horizontally and 6 dp vertically. Exercise cards in workout recording use 6 dp between controls and at the top and bottom. The Active and Archive workout grid uses 20 dp at the screen edges and 12 dp between tiles. [Shared UI](src/components/workout-ui.tsx) · [Theme tokens](src/constants/theme.ts)
 
 ## Storage and workout identity
 

@@ -1,16 +1,24 @@
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View, type ButtonProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Button as PaperButton, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { cardGap, appColors as colors, insetPanelPaddingHorizontal, insetPanelPaddingVertical, listGap, panelGap, panelPaddingHorizontal, panelPaddingVertical, screenPadding, workoutAccent } from '@/constants/theme';
 
-export function Screen({ title, headerAction, children }: PropsWithChildren<{ title: string | ReactElement; headerAction?: ReactNode }>) {
+export function Screen({ title, headerAction, contentPadding = screenPadding, contentGap = cardGap, children }: PropsWithChildren<{
+  title: string | ReactElement;
+  headerAction?: ReactNode;
+  contentPadding?: number;
+  contentGap?: number;
+}>) {
+  const headingInset = Math.max(0, panelPaddingHorizontal - contentPadding);
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        {typeof title === 'string' ? <ScreenHeading title={title} action={headerAction} /> : title}
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { padding: contentPadding, gap: contentGap }]}>
+        <View style={{ paddingHorizontal: headingInset }}>
+          {typeof title === 'string' ? <ScreenHeading title={title} action={headerAction} /> : title}
+        </View>
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -30,17 +38,24 @@ export function ScreenHeading({ title, action }: { title: string; action?: React
   );
 }
 
-export function Label({ heading, children }: PropsWithChildren<{ heading?: boolean }>) {
+export function Label({ heading, variant, children }: PropsWithChildren<{
+  heading?: boolean;
+  variant?: ComponentProps<typeof Text>['variant'];
+}>) {
   return (
-    <Text variant={heading ? 'headlineSmall' : 'bodyLarge'} accessibilityRole={heading ? 'header' : undefined} style={[{ color: colors.text }, heading && styles.heading]}>
+    <Text variant={variant ?? (heading ? 'headlineSmall' : 'bodyLarge')} accessibilityRole={heading ? 'header' : undefined} style={[{ color: colors.text }, heading && styles.heading]}>
       {children}
     </Text>
   );
 }
 
-export function ExerciseLabel({ name, heading }: { name: string; heading?: boolean }) {
+export function ExerciseLabel({ name, heading, variant }: {
+  name: string;
+  heading?: boolean;
+  variant?: ComponentProps<typeof Text>['variant'];
+}) {
   // Format display text only. Stored names link templates, sessions, and statistics.
-  return <Label heading={heading}>{name.replace(/\p{L}/u, (letter) => letter.toUpperCase())}</Label>;
+  return <Label heading={heading} variant={variant}>{name.replace(/\p{L}/u, (letter) => letter.toUpperCase())}</Label>;
 }
 
 export function DropdownChevron({ expanded }: { expanded: boolean }) {
@@ -145,7 +160,7 @@ export function Panel({ children, borderColor, inset, flush, style }: PropsWithC
   return (
     <Surface elevation={0} style={[
       styles.panel,
-      flush && styles.flushPanel,
+      flush ? styles.flushPanel : inset ? styles.insetPanel : styles.standardPanel,
       { backgroundColor: inset ? colors.background : colors.backgroundElement, borderColor: borderColor ?? colors.backgroundSelected },
       style,
     ]}>
@@ -154,10 +169,11 @@ export function Panel({ children, borderColor, inset, flush, style }: PropsWithC
   );
 }
 
-export function Button({ title, mode = 'contained-tonal', ...props }: Pick<ButtonProps, 'title' | 'onPress' | 'disabled' | 'accessibilityLabel'> & {
+export function Button({ title, style, mode = 'contained-tonal', ...props }: Pick<ComponentProps<typeof PaperButton>, 'onPress' | 'disabled' | 'accessibilityLabel' | 'style'> & {
+  title: string;
   mode?: ComponentProps<typeof PaperButton>['mode'];
 }) {
-  return <PaperButton mode={mode} contentStyle={styles.button} {...props}>{title}</PaperButton>;
+  return <PaperButton mode={mode} style={style} contentStyle={styles.button} {...props}>{title}</PaperButton>;
 }
 
 export function RemoveButton({ label, onPress }: { label: string; onPress: () => void }) {
@@ -165,9 +181,9 @@ export function RemoveButton({ label, onPress }: { label: string; onPress: () =>
 }
 
 const styles = StyleSheet.create({
-  navigationRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: listGap },
+  navigationRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: panelPaddingHorizontal, gap: panelGap },
   navigationLabel: { flex: 1 },
-  navigationWithAction: { flexDirection: 'row', alignItems: 'center', gap: 0, paddingRight: listGap },
+  navigationWithAction: { flexDirection: 'row', alignItems: 'center', gap: 0, paddingRight: panelPaddingHorizontal },
   navigationPrimary: { flex: 1 },
   navigationArrow: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   checkboxRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: listGap },
@@ -175,14 +191,16 @@ const styles = StyleSheet.create({
   checkboxLabel: { flex: 1 },
   checkmark: { color: workoutAccent, fontWeight: '700', fontSize: 14, lineHeight: 18 },
   screen: { flex: 1 },
-  content: { gap: listGap, padding: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  content: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { paddingRight: 100 },
   headerAction: { position: 'absolute', top: -8, right: 0 },
   previewAction: { position: 'absolute', top: -8, right: 0 },
   heading: { fontWeight: '700' },
   field: { borderRadius: 14 },
   joinedField: { borderRadius: 0 },
-  panel: { gap: listGap, padding: 20, borderRadius: 24, borderWidth: 1 },
-  flushPanel: { padding: 0, overflow: 'hidden' },
+  panel: { gap: panelGap, borderRadius: 24, borderWidth: 1 },
+  standardPanel: { paddingHorizontal: panelPaddingHorizontal, paddingVertical: panelPaddingVertical },
+  insetPanel: { paddingHorizontal: insetPanelPaddingHorizontal, paddingVertical: insetPanelPaddingVertical },
+  flushPanel: { overflow: 'hidden' },
   button: { minHeight: 46 },
 });

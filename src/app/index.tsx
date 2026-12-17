@@ -140,6 +140,8 @@ export default function SelectWorkout() {
   return (
     <Screen
       title="Workouts"
+      contentPadding={20}
+      contentGap={listGap}
       headerAction={
         <TouchableRipple
           accessibilityRole="button"

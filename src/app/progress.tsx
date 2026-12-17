@@ -6,7 +6,7 @@ import ExerciseStatistics from '@/components/exercise-statistics';
 import ProgressCalendar from '@/components/progress-calendar-view';
 import SessionHistory from '@/components/session-history';
 import { DropdownChevron, Label, Panel, Screen } from '@/components/workout-ui';
-import { appColors as colors, listGap, workoutAccent } from '@/constants/theme';
+import { appColors as colors, cardGap, panelGap, screenPadding, workoutAccent } from '@/constants/theme';
 import { useAndroidBack } from '@/hooks/use-android-back';
 import type { CalendarView } from '@/progress-calendar';
 
@@ -84,8 +84,8 @@ export default function Progress() {
 const styles = StyleSheet.create({
   toggle: { alignSelf: 'flex-start', borderRadius: 12 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  content: { gap: listGap },
-  menu: { gap: listGap, padding: listGap },
+  content: { gap: cardGap },
+  menu: { gap: panelGap, padding: screenPadding },
   menuOption: { backgroundColor: colors.background, borderRadius: 14 },
   selectedOption: { backgroundColor: colors.backgroundSelected },
   menuOptionContent: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
