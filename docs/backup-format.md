@@ -1,9 +1,10 @@
 # BLZGym backup JSON format
 
+[Back to the README](../README.md) · [Export and import a backup](using-blzgym.md#data-backup)
+
 Import a UTF-8 `.json` or `.txt` file from **Settings → Data backup**. Import and
 export support files up to 512 MiB. Imports use temporary app cache storage, and
 exports write compact JSON. Save a shared export before generating the next one.
-Backups exported before the app was renamed can still be imported within the limits below.
 
 ## Version 1 example
 
@@ -69,7 +70,7 @@ Backups exported before the app was renamed can still be imported within the lim
 
 | Section | Required fields | Optional fields and defaults |
 | --- | --- | --- |
-| Backup | `format` must be `"blzgym-backup"` and `version` must be `1`. | Omitted arrays are treated as empty. |
+| Backup | `version` must be `1`. New exports use `"blzgym-backup"` as their `format`. Import also accepts the legacy `"zolgym-backup"` format. | Omitted arrays are treated as empty. |
 | Workout | A unique positive integer `id`, a `name`, and an ordered array of exercise names. | `active` defaults to `false`. `color` and `forkedFromWorkoutId` default to `null`. Colors use six-digit hex notation. `doubleWeightPositions` lists zero-based exercise positions and defaults to an empty array. |
 | Session | A `name`, UTC `startedAt` timestamp ending in `Z`, and at least one exercise entry. | `workoutId` and `satisfaction` default to `null`. Satisfaction is a whole number from 1 to 10 when supplied. |
 | Session exercise | A `name` and a `sets` array. The array can be empty. | `comment` defaults to an empty string. `doubleWeight` defaults to `false`. `templatePosition` is a zero-based position in the linked workout and must match the exercise name. Use `null` for session-only or unlinked exercises. When omitted in an older backup, the importer infers the position if the row matches the linked template at that position. |
