@@ -281,9 +281,9 @@ export default function SessionForm({ workout, template, startedAt, previous, di
               </TouchableRipple>
             </View>
             
-            {exercise.recommendedSets && <Label>Recommended sets · {exercise.recommendedSets}</Label>}
-            {exercise.recommendedReps && <Label>Recommended reps · {exercise.recommendedReps}</Label>}
-            {exercise.setupInstructions && <Label>Machine setup{'\n'}{exercise.setupInstructions}</Label>}
+            {menuOpen && exercise.recommendedSets && <Label>Recommended sets · {exercise.recommendedSets}</Label>}
+            {menuOpen && exercise.recommendedReps && <Label>Recommended reps · {exercise.recommendedReps}</Label>}
+            {menuOpen && exercise.setupInstructions && <Label>Machine setup:{'\n'}{exercise.setupInstructions}</Label>}
             {menuOpen && (
               <>
               <PreviousResult
